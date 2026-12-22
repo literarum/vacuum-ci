@@ -1,0 +1,12 @@
+fastapi>=0.115,<1
+# 1.46.0 broke FastAPI 0.165 native telemetry (keyword-only get_logger); Vacuum disables it, the pin is a second guard.
+opentelemetry-api!=1.46.0
+uvicorn>=0.30,<1
+httpx>=0.27,<1
+tzdata>=2024.1
+shapely>=2.0,<3
+Pillow>=10,<13
+defusedxml>=0.7,<1
+websockets==16.0
+paho-mqtt==2.1.0
+pywin32>=308; sys_platform == "win32"

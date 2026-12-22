@@ -1,0 +1,32 @@
+name: one-click launcher
+on: [push, pull_request]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: app
+jobs:
+  launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Fresh isolated setup
+        run: python launch.py --check
+      - name: Reuse existing setup
+        run: python launch.py --check
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q tests/test_launcher_backup.py tests/test_launcher_v026.py
+      # The double-click path for real: detached start, progress worker, server, then quit.
+      - name: Background start and stop
+        run: python tests/launcher_smoke.py
+      - name: Root launcher script syntax
+        if: runner.os != 'Windows'
+        working-directory: .
+        run: sh -n "Запустить Vacuum.command"

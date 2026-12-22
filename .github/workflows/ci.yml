@@ -1,0 +1,78 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+# The application lives in app/; the repository root holds only «Запустить Vacuum» and README.
+defaults:
+  run:
+    working-directory: app
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements-dev.txt
+      - name: Static analysis
+        run: |
+          python -m pyflakes vacuum/*.py *.py tests/*.py
+      - run: python -m pytest -q
+      - run: python -m compileall -q vacuum
+      - run: for file in vacuum/static/*.js; do node --check "$file" || exit; done
+      - run: playwright install --with-deps chromium
+      - run: npm install --no-save --no-audit --no-fund axe-core@4
+      # Every script gets its own server, database and settings file (tests/browser_run.py).
+      - name: Browser checks (Chromium, isolated servers, accessibility)
+        run: python tests/browser_run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-artifacts
+          path: app/artifacts/
+          if-no-files-found: ignore
+
+  # Unit and API tests on the systems people actually run Vacuum on.
+  tests-cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # The main interface checks in the other two browser engines.
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements-dev.txt
+      - run: playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser checks in ${{ matrix.browser }}
+        env:
+          VACUUM_BROWSER: ${{ matrix.browser }}
+          VACUUM_SCREENSHOTS: artifacts/${{ matrix.browser }}
+        run: python tests/browser_run.py browser_check.py browser_v020_check.py browser_none_check.py browser_setup_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-artifacts-${{ matrix.browser }}
+          path: app/artifacts/
+          if-no-files-found: ignore

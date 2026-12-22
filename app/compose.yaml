@@ -1,0 +1,18 @@
+services:
+  vacuum:
+    build: .
+    # .env is optional: without it the container starts as "robot not connected" (no invented data).
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      VACUUM_DB: /data/vacuum.sqlite3
+    ports:
+      # Loopback only. Do not publish the control port to a network without TLS/VPN.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - vacuum_data:/data
+    restart: unless-stopped
+    stop_grace_period: 15s
+volumes:
+  vacuum_data:

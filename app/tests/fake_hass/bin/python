@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stand-in for the Home Assistant venv's Python (v0.28.1): the fake has no extra packages to install.
+echo '{"requirements":[],"constraints":""}'
