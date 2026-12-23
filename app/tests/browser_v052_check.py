@@ -88,7 +88,15 @@ with sync_playwright() as pw:
         assert page.locator("#side-quit").evaluate("e=>{const s=e.querySelector('span');return !s||s.getBoundingClientRect().width>40}")
         assert page.locator("#side-quit").evaluate("e=>e.scrollWidth<=e.clientWidth"), "the words are not cut"
         if h==720: assert page.evaluate("(()=>{const n=document.querySelector('#sidebar>nav');return n.scrollHeight-n.clientHeight})()")<=1, "every section fits at 720 px (v0.37)"
-        if h==480: page.screenshot(path=str(out/"v052-short-window.png"))
+        if h==480:
+            page.screenshot(path=str(out/"v052-short-window.png"))
+            # Wide fallback fonts must wrap without clipping the button or its text.
+            page.locator("#side-quit>span").evaluate("s=>s.style.fontSize='17px'")
+            assert page.locator("#side-quit").evaluate("""e=>{
+                const b=e.getBoundingClientRect(), s=e.querySelector("span").getBoundingClientRect();
+                return b.bottom<=innerHeight && e.scrollWidth<=e.clientWidth &&
+                    s.top>=b.top && s.bottom<=b.bottom && s.left>=b.left && s.right<=b.right
+            }""")
         ctx.close()
     print("short window: the exit button stays in view, with its words",flush=True)
 
