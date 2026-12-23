@@ -5,7 +5,7 @@ this computer, sessions block hidden without a password."""
 import json, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from browser_util import launch
+from browser_util import launch, wait_until
 base=os.getenv("VACUUM_TEST_URL","http://127.0.0.1:8765")
 out=Path(os.getenv("VACUUM_SCREENSHOTS","artifacts"));out.mkdir(exist_ok=True,parents=True)
 with sync_playwright() as pw:
@@ -14,11 +14,11 @@ with sync_playwright() as pw:
     context.add_init_script("if(!localStorage.getItem('vacuum-onboarding'))localStorage.setItem('vacuum-onboarding',JSON.stringify({wizard:true,dismissed:true}))")
     page=context.new_page(); errors=[]
     page.on("pageerror",lambda e:errors.append(str(e)))
-    page.goto(base+"/#diagnostics"); page.wait_for_function("document.querySelector('#status').textContent!=='—'")
-    page.wait_for_function("document.querySelectorAll('#uptime div').length===2")
+    page.goto(base+"/#diagnostics"); wait_until(page, "document.querySelector('#status').textContent!=='—'")
+    wait_until(page, "document.querySelectorAll('#uptime div').length===2")
     assert "За 24 часа" in page.locator("#uptime").inner_text()
     page.locator("#check-run").click()
-    page.wait_for_function("document.querySelectorAll('#check-layers li').length>=5")
+    wait_until(page, "document.querySelectorAll('#check-layers li').length>=5")
     assert page.locator("#check-layers .latency").count()>=2 and "мс" in page.locator("#check-layers .latency").first.inner_text()
     focused=page.evaluate("document.activeElement.closest('#check-layers li')?.className||''")
     assert focused in ("warn","fail"), focused                      # focus moved to the first problem
@@ -33,10 +33,10 @@ with sync_playwright() as pw:
     page.locator("#secret-group").screenshot(path=str(out/"v020-secrets.png"))
     print("settings: keychain option on this computer; sessions hidden without password",flush=True)
     # History filter (#35): only events of the chosen type, with counts in the list.
-    page.goto(base+"/#history"); page.wait_for_function("document.querySelectorAll('#event-kind option').length>2")
+    page.goto(base+"/#history"); wait_until(page, "document.querySelectorAll('#event-kind option').length>2")
     page.locator("#event-kind").select_option(index=1)
     title=page.locator("#event-kind option:checked").inner_text().rsplit(" (",1)[0]
-    page.wait_for_function("t=>{const items=[...document.querySelectorAll('#event-history > *')];return items.length>0&&items.every(i=>i.textContent.includes(t))}",arg=title)
+    wait_until(page, "t=>{const items=[...document.querySelectorAll('#event-history > *')];return items.length>0&&items.every(i=>i.textContent.includes(t))}",arg=title)
     print("history: filter by type ->",page.locator("#event-kind option:checked").inner_text(),flush=True)
     # Consumables (#48): demo values are labelled as demo.
     page.goto(base+"/#maintenance"); page.wait_for_selector("#consumables li meter")
@@ -47,7 +47,7 @@ with sync_playwright() as pw:
     # Update notice (#38): the server reports another version than the page was loaded with.
     def newer(route):
         r=route.fetch(); body=r.json(); body["version"]="99.0.0"; route.fulfill(response=r,json=body)
-    page.goto(base+"/#overview"); page.wait_for_function("document.querySelector('#status').textContent!=='—'")
+    page.goto(base+"/#overview"); wait_until(page, "document.querySelector('#status').textContent!=='—'")
     page.route("**/api/state",newer)
     # SSE may keep the page current without another REST poll.
     page.locator("#refresh").click()
@@ -63,7 +63,7 @@ with sync_playwright() as pw:
     page.once("dialog",lambda dlg:dlg.accept())
     page.add_init_script("window.__vacuumAsk=()=>true"); page.evaluate("window.__vacuumAsk=()=>true")   # v0.49: the app's own confirmation
     page.locator("#restore-run").click()
-    page.wait_for_function("document.querySelector('#restore-status').textContent.startsWith('Готово')",timeout=30000)
+    wait_until(page, "document.querySelector('#restore-status').textContent.startsWith('Готово')",timeout=30000)
     print("restore:",page.locator("#restore-status").inner_text(),flush=True)
     page.wait_for_load_state("load"); page.wait_for_timeout(3500)
     # Mobile (#33): the new blocks fit a 390 px screen without sideways scrolling.

@@ -22,6 +22,7 @@ with sync_playwright() as pw:
         return response.request.post_data_json
     page.goto(base+"/#map")
     page.wait_for_selector("#clean-rooms:enabled")
+    assert page.inner_text("#clean-rooms")=="Убрать весь дом"
     page.select_option("#room-mode","2")
     post=run("#clean-rooms")
     assert post["action"]=="start" and post["args"]=={"mode":2},post["args"]
@@ -79,7 +80,13 @@ with sync_playwright() as pw:
     assert saved.is_disabled()
     assert page.locator('#workflow-mode-0 option[value="0"]').is_disabled()
     assert "Этап 1" in page.inner_text("#workflows")
-    page.locator("#workflows [data-workflow-copy]").first.click()
+    copy_button=page.locator("#workflows [data-workflow-copy]").first
+    page.fill("#workflow-name","Мой черновик")
+    copy_button.click()
+    page.click("#workflow-keep")
+    assert page.input_value("#workflow-name")=="Мой черновик"
+    copy_button.click()
+    page.click("#workflow-use-copy")
     assert page.input_value("#workflow-mode-0")=="0"
     assert page.input_value("#workflow-passes-0")=="2"
     assert page.input_value("#workflow-battery")=="45"

@@ -148,6 +148,7 @@ section.page>*+*{margin-top:16px}
 .stack{display:grid;gap:8px;margin:12px 0}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
 .actions>a{align-self:center;font-size:13px}
+#calendar-export{display:inline-flex;align-items:center;min-height:44px;height:auto;max-width:100%}
 .field{display:grid;gap:6px;min-width:0;margin:12px 0}
 .field>label,.fields label,.field label{font-weight:560;color:var(--muted);font-size:12.5px}
 .field>button,.field>.actions{justify-self:start}

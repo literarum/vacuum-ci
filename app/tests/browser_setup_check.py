@@ -10,7 +10,7 @@ signed in; the first-run checklist, the "find robot" signal and the first cleani
 import json, os, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from browser_util import launch
+from browser_util import launch, wait_until
 base=os.getenv("VACUUM_TEST_URL","http://127.0.0.1:8767")
 ha=os.getenv("FAKE_HA_URL","http://127.0.0.1:8799")
 out=Path(os.getenv("VACUUM_SCREENSHOTS","artifacts"));out.mkdir(exist_ok=True,parents=True)
@@ -36,10 +36,10 @@ with sync_playwright() as pw:
     assert page.locator("#setup-next").is_disabled()          # nothing to test yet
     page.locator("#setup-ha-token").fill("wrong-token")
     page.locator("#setup-discover").click()
-    page.wait_for_function("document.querySelector('#setup-error').textContent.includes('отклонил токен')")
+    wait_until(page, "document.querySelector('#setup-error').textContent.includes('отклонил токен')")
     page.locator("#setup-ha-token").fill("fake-ha-token")
     page.locator("#setup-ha-token").press("Enter")
-    page.wait_for_function("document.querySelector('#setup-discover-status').textContent.includes('Найдено роботов: 1')")
+    wait_until(page, "document.querySelector('#setup-discover-status').textContent.includes('Найдено роботов: 1')")
     assert page.locator("input[name=setup-device]").is_checked()   # single robot is preselected
     assert page.locator("#setup-map").input_value()=="image.deebot_t30c_map"
     page.screenshot(path=str(out/"setup-2-details.png"))
@@ -52,18 +52,18 @@ with sync_playwright() as pw:
     assert len(page.locator("#setup-password-value").input_value())>=16
     saved=Path(os.environ["VACUUM_CONFIG_FILE"]).read_text()
     assert 'VACUUM_PROVIDER="home_assistant"' in saved and 'HA_ENTITY="vacuum.deebot_t30c"' in saved
-    page.wait_for_function("document.querySelector('#banner-text').textContent.includes('Связь доступна')")
-    page.wait_for_function("document.querySelectorAll('#setup-ready li.ok').length>=3")
+    wait_until(page, "document.querySelector('#banner-text').textContent.includes('Связь доступна')")
+    wait_until(page, "document.querySelectorAll('#setup-ready li.ok').length>=3")
     page.screenshot(path=str(out/"setup-4-done.png"))
     print("setup: tested, saved, applied live with a generated password; browser stays signed in",flush=True)
     page.locator("#setup-locate").click()
-    page.wait_for_function("document.querySelector('#setup-locate-result').textContent.length>0")
+    wait_until(page, "document.querySelector('#setup-locate-result').textContent.length>0")
     assert "locate" in calls()
     page.locator("#setup-first-clean").click()
     page.wait_for_selector("#setup-dialog:not([open])",state="attached")
-    page.wait_for_function("location.hash==='#overview'&&!document.querySelector('#ov-clean').disabled")
+    wait_until(page, "location.hash==='#overview'&&!document.querySelector('#ov-clean').disabled")
     page.locator("#ov-clean").click()
-    page.wait_for_function("document.querySelector('#status').textContent==='Уборка'")
+    wait_until(page, "document.querySelector('#status').textContent==='Уборка'")
     assert "start" in calls()
     print("first run: find-robot signal and first cleaning reach the robot",flush=True)
     # Verify the real HA adapter from the toolbar down to service names and telemetry.
@@ -84,13 +84,13 @@ with sync_playwright() as pw:
         urllib.request.urlopen(urllib.request.Request(ha+"/fake/unavailable",data=json.dumps({"on":on}).encode(),method="POST"),timeout=5)
     unavailable(True); page.wait_for_timeout(5500)                 # older check results are reused for 5 s
     page.evaluate("window.vacuumSetup.open()")
-    page.wait_for_function("document.querySelector('#setup-next').textContent==='Исправить'")
+    wait_until(page, "document.querySelector('#setup-next').textContent==='Исправить'")
     assert page.locator("#setup-title").inner_text()=="Восстановление связи"
     assert "Интеграция не видит робота" in page.locator("#setup-scan").inner_text()
     page.screenshot(path=str(out/"setup-5-repair.png"))
     page.locator("#setup-next").click()
     page.wait_for_selector("[data-setup-step=check]:not([hidden])")
-    page.wait_for_function("document.querySelector('#setup-checks li.fail')")
+    wait_until(page, "document.querySelector('#setup-checks li.fail')")
     unavailable(False)
     page.locator("#setup-close").click()
     print("repair: robot unavailable in HA recognised and sent to the connection test",flush=True)

@@ -33,11 +33,24 @@ function checkSavedWorkflows(){
 document.addEventListener("vacuum:state",()=>{
  if(page==="composer"){checkWorkflowEditor();checkSavedWorkflows()}
 });
-async function copyWorkflow(w){
+function copyWorkflow(w){
  const name=$("workflow-name"), battery=$("workflow-battery");
  const dirty=name.value||battery.value!=="30"||workflowSteps.length!==1||
   workflowSteps.some(step=>step.rooms.length||step.mode!==1||step.passes!==1);
- if(dirty&&!await ask("Заменить несохранённые настройки в форме копией программы «"+w.name+"»?",{yes:"Заменить"}))return;
+ const prompt=$("workflow-replace");
+ if(dirty){
+  setText("workflow-replace-text","Заменить несохранённые настройки в форме копией программы «"+w.name+"»?");
+  prompt.hidden=false;
+  $("workflow-keep").onclick=()=>{prompt.hidden=true;name.focus()};
+  $("workflow-use-copy").onclick=()=>fillWorkflowCopy(w);
+  $("workflow-keep").focus();
+  return;
+ }
+ fillWorkflowCopy(w);
+}
+function fillWorkflowCopy(w){
+ $("workflow-replace").hidden=true;
+ const name=$("workflow-name"), battery=$("workflow-battery");
  name.value=w.name.slice(0,70)+" (копия)";
  battery.value=w.min_battery;
  workflowSteps=w.steps.map(step=>({...step,rooms:[...step.rooms]}));
@@ -116,6 +129,7 @@ bindForm("workflow-form",async()=>{
  const issue=incompatibleStep(workflowSteps);
  if(issue)throw Error(issue+" Выберите другой режим.");
  if(workflowSteps.some(s=>s.rooms.length&&(mapData.stale||s.rooms.some(id=>!mapData.rooms?.some(r=>r.id===id)))))throw Error("Комнаты недоступны или изменились. Обновите карту.");
+ $("workflow-replace").hidden=true;
  const form=$("workflow-form");
  form.dataset.saving="1";
  try{

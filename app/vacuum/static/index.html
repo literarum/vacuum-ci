@@ -107,7 +107,7 @@
 <section id="composer" class="page" hidden>
 <div class="layout"><article class="panel"><div class="panel-head"><div><h2>Конструктор уборки</h2></div><span class="tag" title="Этапы идут один за другим сами: следующий начинается, когда робот закончил предыдущий">Автоматически</span></div>
 <p class="muted">Этапы идут по очереди, при малом заряде — после зарядки.</p>
-<form id="workflow-form" class="field"><label for="workflow-name">Название программы</label><input id="workflow-name" required maxlength="80" placeholder="Вечерняя уборка">
+<div id="workflow-replace" hidden><p id="workflow-replace-text" role="status"></p><div class="actions"><button type="button" id="workflow-keep">Оставить мои настройки</button><button type="button" id="workflow-use-copy">Заменить</button></div></div><form id="workflow-form" class="field"><label for="workflow-name">Название программы</label><input id="workflow-name" required maxlength="80" placeholder="Вечерняя уборка">
 <label for="workflow-battery">Минимальный заряд перед каждым этапом, %</label><input id="workflow-battery" type="number" min="20" max="100" value="30" required>
 <div id="workflow-steps" class="stack"></div><p id="workflow-mode-note" role="status" hidden></p><div class="actions"><button type="button" id="workflow-add">+ Добавить этап</button><button type="submit" class="primary">Сохранить программу</button></div></form>
 <p id="workflow-builder-note" class="muted">Без комнат — весь дом.</p></article>
