@@ -45,25 +45,37 @@ with sync_playwright() as pw:
     page.locator("#maintenance").screenshot(path=str(out/"v020-consumables.png"))
     print("maintenance: consumables with levels",flush=True)
     # Update notice (#38): the server reports another version than the page was loaded with.
-    # Hold the current read open. A manual refresh during that read must not be lost.
-    pending=[]
-    state=page.request.get(base+"/api/state").json()
-    def newer(route):
-        if not pending:
-            pending.append(route)
-        else:
-            route.fulfill(json={**state,"version":"99.0.0"})
-    page.goto(base+"/#overview"); wait_until(page, "document.querySelector('#status').textContent!=='—'")
-    page.route("**/api/state",newer)
-    with page.expect_request("**/api/state"):
+    page.goto(base+"/#overview")
+    wait_until(page, "document.querySelector('#status').textContent!=='—' && !refreshing")
+    # Hold the first real response until the next click. WebKit may report a
+    # request before its route callback, so synchronise at the fetch boundary.
+    page.evaluate("""() => {
+        const original = window.fetch;
+        const probe = window.refreshProbe = {reads: 0, held: false, original};
+        window.fetch = async (...args) => {
+            const response = await original(...args);
+            if (new URL(response.url).pathname !== '/api/state') return response;
+            if (++probe.reads === 1) {
+                await new Promise(resolve => { probe.release = resolve; probe.held = true; });
+                return response;
+            }
+            const data = await response.json();
+            return new Response(JSON.stringify({...data, version: '99.0.0'}), {
+                status: response.status, headers: {'Content-Type': 'application/json'}
+            });
+        };
+    }""")
+    try:
         page.locator("#refresh").click()
-    page.locator("#refresh").click()
-    assert pending
-    with page.expect_response(lambda r:r.url.endswith("/api/state") and r.status==200):
-        pending[0].fulfill(json=state)
-    page.wait_for_selector("#update-notice:not([hidden])",timeout=30000)
-    assert "99.0.0" in page.locator("#update-text").inner_text()
-    page.unroute("**/api/state")
+        wait_until(page, "window.refreshProbe.held")
+        page.locator("#refresh").click()
+        assert page.evaluate("window.refreshProbe.reads") == 1
+        page.evaluate("window.refreshProbe.release()")
+        page.wait_for_selector("#update-notice:not([hidden])",timeout=30000)
+        assert page.evaluate("window.refreshProbe.reads") >= 2
+        assert "99.0.0" in page.locator("#update-text").inner_text()
+    finally:
+        page.evaluate("() => {window.fetch=window.refreshProbe.original; delete window.refreshProbe}")
     print("update notice: shown when the server version changes",flush=True)
     # Restore (#49): a downloaded backup is checked, opened as a new database, automation off.
     page.goto(base+"/#settings"); page.evaluate("localStorage.setItem('vacuum.settings.tab','settings-backup')"); page.reload(); page.wait_for_selector("#restore-box:not([hidden])")
