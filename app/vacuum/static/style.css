@@ -166,6 +166,8 @@ section.page>*+*{margin-top:16px}
 .item strong{font-weight:580}
 .item small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px}
 .item>.actions,.item>div>.actions{margin:0;flex:none}
+#workflows>.item{flex-wrap:wrap}
+#workflows>.item>.actions{max-width:100%;flex-wrap:wrap}
 .item .actions button{min-height:32px;padding:0 10px;font-size:13px}
 
 /* Key/value rows */

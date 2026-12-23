@@ -180,3 +180,26 @@ def test_limited_mode_list_and_rejected_start(monkeypatch):
             await p.execute("start", {"mode": 0})
         assert not sent
     asyncio.run(check())
+
+
+@pytest.mark.parametrize(("action", "args"), [
+    ("mode", {"value": 0}),
+    ("start", {"mode": 0}),
+    ("rooms", {"rooms": ["kitchen"], "mode": 0}),
+])
+def test_unsupported_mode_never_reaches_robot(c, action, args):
+    robot = c.app.state.engine.p
+    robot.state.update(mode=1, mode_options=[1, 2])
+    headers = {"X-Vacuum-Client": "1"}
+    refused = c.post("/api/commands", headers=headers, json={
+        "key": "unsupported-01", "action": action, "args": args})
+    assert refused.status_code == 409
+    assert "режим" in refused.json()["detail"].lower()
+    assert robot.state["mode"] == 1 and robot.state["status"] == "docked"
+    assert not c.get("/api/state").json()["start_pending"]
+    assert not c.get("/api/history").json()["commands"]
+    robot.state["mode_options"] = [0, 2]
+    accepted = c.post("/api/commands", headers=headers, json={
+        "key": "supported-02", "action": action, "args": args})
+    assert accepted.json()["status"] == "acknowledged"
+    assert robot.state["mode"] == 0

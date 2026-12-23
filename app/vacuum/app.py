@@ -274,6 +274,10 @@ class Engine:
             raise HTTPException(409,"Battery below required minimum")
         if c.action not in self.caps: raise HTTPException(409,"Capability not supported by selected adapter")
         if "mode" in c.args and "mode" not in self.caps: raise HTTPException(409,"Work mode unavailable in this adapter")
+        mode = c.args.get("value") if c.action == "mode" else c.args.get("mode")
+        options = self.state.get("mode_options")
+        if mode is not None and options is not None and mode not in options:
+            raise HTTPException(409, "Робот не поддерживает выбранный режим. Выберите другой режим уборки.")
         status=self.state.get("status")
         self.station.guard(c)
         if required_status is not None and status not in required_status: raise HTTPException(409,"Required robot state changed before dispatch")
