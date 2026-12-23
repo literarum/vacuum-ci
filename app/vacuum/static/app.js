@@ -101,10 +101,10 @@ function updateQuickbar(){
 // Keep temporary notices below the sticky controls, including a wrapped toolbar.
 if(window.ResizeObserver){
  const toolbar=$("quickbar");
- new ResizeObserver(()=>{
+ new ResizeObserver(()=>requestAnimationFrame(()=>{
   const top=parseFloat(getComputedStyle(toolbar).top)||0;
   $("notice").style.top=(toolbar.hidden?top+10:top+toolbar.offsetHeight+6)+"px";
- }).observe(toolbar);
+ })).observe(toolbar);
 }
 function renderRobotReply(){
  const box=$("robot-reply"),action=current.confirming_action;
@@ -261,9 +261,17 @@ function renderState(){
 let loadedVersion=null;
 function checkVersion(v){if(!v)return;if(!loadedVersion){loadedVersion=v;return}if(v!==loadedVersion&&$("update-notice").hidden){$("update-text").textContent="Vacuum обновлён до версии "+v+". Перезагрузите страницу, чтобы получить новый интерфейс.";$("update-notice").hidden=false}}
 $("update-reload").addEventListener("click",()=>location.reload());
+let manualRefreshQueued=false;
 async function refresh(snapshot=null){
  if(refreshing||!authenticated)return;refreshing=true;
- try{try{const recovering=current.transportError;current=snapshot?.provider&&snapshot?.state?snapshot:await api("/api/state");current.transportError=false;renderState();document.dispatchEvent(new Event("vacuum:state"));checkVersion(current.version);if(recovering&&current.online)notify("Связь с приложением восстановлена")}catch(e){current.online=false;current.transportError=!!e.transport;renderState();throw e}if(page==="dock")await window.stationCenter?.load();if(page==="map")await loadMap();if(page==="composer")await loadWorkflowRuns();if(["overview","history","analytics"].includes(page)&&Date.now()-lastHistoryLoad>15000)await loadHistory()}catch(e){notify(e.message,true)}finally{refreshing=false}
+ try{try{const recovering=current.transportError;current=snapshot?.provider&&snapshot?.state?snapshot:await api("/api/state");current.transportError=false;renderState();document.dispatchEvent(new Event("vacuum:state"));checkVersion(current.version);if(recovering&&current.online)notify("Связь с приложением восстановлена")}catch(e){current.online=false;current.transportError=!!e.transport;renderState();throw e}if(page==="dock")await window.stationCenter?.load();if(page==="map")await loadMap();if(page==="composer")await loadWorkflowRuns();if(["overview","history","analytics"].includes(page)&&Date.now()-lastHistoryLoad>15000)await loadHistory()}catch(e){notify(e.message,true)}finally{
+  refreshing=false;
+  if(manualRefreshQueued){
+   manualRefreshQueued=false;
+   lastHistoryLoad=0;
+   await refresh();
+  }
+ }
 }
 async function send(action,args={}){
  // v0.41: every manual «start the whole home» (palette, text command, favourites) off the station
@@ -538,7 +546,10 @@ $("clean-rooms").addEventListener("click",startSelection);
 // robot settings, programs, sessions, notifications); their own buttons are no longer shown.
 const PANEL_REFRESH=["map-refresh","station-refresh","extra-refresh","advanced-refresh","sessions-refresh","system-refresh","notification-refresh"];
 for(const id of PANEL_REFRESH){const b=$(id);if(b)b.hidden=true}
-$("refresh").addEventListener("click",()=>{lastHistoryLoad=0;refresh();const here=document.getElementById(page);for(const id of PANEL_REFRESH){const b=$(id);if(b&&here?.contains(b))b.click()}});$("map-refresh").addEventListener("click",loadMap);
+$("refresh").addEventListener("click",()=>{
+ if(refreshing)manualRefreshQueued=true;
+ else{lastHistoryLoad=0;refresh()}
+ const here=document.getElementById(page);for(const id of PANEL_REFRESH){const b=$(id);if(b&&here?.contains(b))b.click()}});$("map-refresh").addEventListener("click",loadMap);
 $("menu-toggle").addEventListener("click",()=>{let open=$("sidebar").classList.toggle("open");$("menu-toggle").setAttribute("aria-expanded",String(open))});
 function stored(key){try{return localStorage.getItem(key)}catch{return null}}
 function storePref(key,v){try{localStorage.setItem(key,v)}catch{}}

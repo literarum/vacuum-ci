@@ -45,12 +45,22 @@ with sync_playwright() as pw:
     page.locator("#maintenance").screenshot(path=str(out/"v020-consumables.png"))
     print("maintenance: consumables with levels",flush=True)
     # Update notice (#38): the server reports another version than the page was loaded with.
+    # Hold the current read open. A manual refresh during that read must not be lost.
+    pending=[]
+    state=page.request.get(base+"/api/state").json()
     def newer(route):
-        r=route.fetch(); body=r.json(); body["version"]="99.0.0"; route.fulfill(response=r,json=body)
+        if not pending:
+            pending.append(route)
+        else:
+            route.fulfill(json={**state,"version":"99.0.0"})
     page.goto(base+"/#overview"); wait_until(page, "document.querySelector('#status').textContent!=='—'")
     page.route("**/api/state",newer)
-    # SSE may keep the page current without another REST poll.
+    with page.expect_request("**/api/state"):
+        page.locator("#refresh").click()
     page.locator("#refresh").click()
+    assert pending
+    with page.expect_response(lambda r:r.url.endswith("/api/state") and r.status==200):
+        pending[0].fulfill(json=state)
     page.wait_for_selector("#update-notice:not([hidden])",timeout=30000)
     assert "99.0.0" in page.locator("#update-text").inner_text()
     page.unroute("**/api/state")

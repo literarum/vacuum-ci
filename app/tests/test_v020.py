@@ -187,7 +187,7 @@ def test_self_signed_certificate_is_shown_then_pinned(env,tls_ha):
 
 def test_pinned_certificate_rejects_a_different_server(tls_ha):
     from vacuum import tlspin
-    other=subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout","/dev/null","-subj","/CN=x","-days","1","-outform","DER"],capture_output=True,check=True).stdout
+    other=subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",os.devnull,"-subj","/CN=x","-days","1","-outform","DER"],capture_output=True,check=True).stdout
     async def go():
         async with httpx.AsyncClient(verify=tlspin.context(base64.b64encode(other).decode())) as c:
             with pytest.raises(httpx.ConnectError): await c.get(tls_ha+"/api/")

@@ -97,7 +97,7 @@ new MutationObserver(legibleSoon).observe($("main-content"),{childList:true,subt
 window.addEventListener("resize",legibleSoon);legibleSoon();
 // The sidebar list scrolls without a bar (v0.37); when sections are hidden below, its edge fades.
 {const n=document.querySelector("#sidebar>nav");const hint=()=>n.classList.toggle("more-below",n.scrollHeight-n.scrollTop-n.clientHeight>4);
- n.addEventListener("scroll",hint,{passive:true});const ro=new ResizeObserver(hint);ro.observe(n);n.querySelectorAll(".nav-group").forEach(g=>ro.observe(g));hint()}
+ n.addEventListener("scroll",hint,{passive:true});const ro=new ResizeObserver(()=>requestAnimationFrame(hint));ro.observe(n);n.querySelectorAll(".nav-group").forEach(g=>ro.observe(g));hint()}
 window.experience={update,navigate,notice,translate:v=>I18N.message(v)};
 navigate();
 })();
