@@ -81,8 +81,14 @@ $("map-help-done").addEventListener("click",()=>$("map-help-dialog").close());
    as on iPhone — the browser would otherwise jump to the page's anchor and hide its title. */
 document.addEventListener("click",e=>{
  const a=e.target.closest?.('a[href^="#"]');if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
- const id=a.getAttribute("href").slice(1);if(!document.getElementById(id)?.classList.contains("page")||id!==page)return;
- e.preventDefault();$("sidebar").classList.remove("open");$("menu-toggle").setAttribute("aria-expanded","false");$("bottom-more").setAttribute("aria-expanded","false");
+ const id=a.getAttribute("href").slice(1);
+ if(!document.getElementById(id)?.classList.contains("page"))return;
+ // Close the drawer during activation, before the browser schedules hashchange.
+ $("sidebar").classList.remove("open");
+ $("menu-toggle").setAttribute("aria-expanded","false");
+ $("bottom-more").setAttribute("aria-expanded","false");
+ if(id!==page)return;
+ e.preventDefault();
  window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
 });
 /* v0.52 (Apple HIG: Typography, minimum 11 pt): map labels are drawn in the map's own units, so on a phone

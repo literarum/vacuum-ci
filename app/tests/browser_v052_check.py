@@ -74,6 +74,8 @@ with sync_playwright() as pw:
     page.screenshot(path=str(out/"v052-phone-more.png"))
     page.locator("#sidebar nav a[href='#schedule']").click(); page.wait_for_function("location.hash==='#schedule'")
     assert not page.locator("#sidebar").evaluate("s=>s.classList.contains('open')")
+    assert page.locator("#bottom-more").get_attribute("aria-expanded")=="false"
+    page.wait_for_selector("#schedule:not([hidden])")
     page.screenshot(path=str(out/"v052-phone-schedule.png"))
     ctx.close()
     print("phone «Ещё»: one column of full rows, the tab bar stays",flush=True)
