@@ -35,6 +35,16 @@ with sync_playwright() as pw:
     assert "сек" in page.inner_text("#start-wait")
     assert page.locator("#robot-reply").bounding_box()["height"]<265
     page.screenshot(path=str(out/"unconfirmed.png"))
+    page.locator("[data-bottom=control]").click()
+    page.wait_for_selector("#drive-panel:visible")
+    page.wait_for_selector("#drive-state:has-text('Только в симуляторе')")
+    assert page.is_disabled('[data-drive="forward"]'), "Manual drive available while cleaning start unresolved"
+    assert "Запуск уборки не подтверждён" in page.inner_text("#drive-hint")
+    assert page.is_enabled("#remote-stop") and stop.is_enabled()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.screenshot(path=str(out/"drive-pending.png"))
+    page.locator("[data-bottom=overview]").click()
+    page.wait_for_selector("#ov-clean:visible")
     # The pending label appears immediately, before the server records the command.
     with page.expect_response(lambda r:r.url.endswith("/api/commands") and r.request.method=="POST") as reply:
         stop.click()

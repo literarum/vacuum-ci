@@ -81,6 +81,22 @@ def test_pending_and_transport_uncertainty_prevent_duplicate_start(robot):
     assert p.actions==["start"]
 
 
+@pytest.mark.parametrize("reply",["silent","lost"])
+def test_unconfirmed_start_blocks_manual_drive_until_expiry(robot,reply):
+    c,p=robot
+    p.reply=reply
+    assert send(c).is_success
+    assert c.get("/api/state").json()["start_pending"]
+    result=c.post("/api/drive/arm",headers=H,json={})
+    assert result.status_code==409
+    assert result.json()["detail"]=="Previous start has not been reconciled"
+    assert not c.get("/api/drive").json()["active"]
+    assert send(c,"stop","movement-002").is_success
+    assert p.actions==["start","stop"]
+    c.app.state.engine.pending_start_until=0
+    assert c.post("/api/drive/arm",headers=H,json={}).is_success
+
+
 def test_superseded_start_not_verified_by_later_motion(robot):
     c,p=robot
     assert send(c).is_success

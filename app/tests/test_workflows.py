@@ -22,7 +22,11 @@ async def tick(e):
         await e.refresh(force=True)
         await e.workflows.tick_locked()
 
-def test_sequence_two_passes(tmp_path):
+@pytest.mark.parametrize("same_timestamp",[False,True])
+def test_sequence_two_passes(tmp_path,monkeypatch,same_timestamp):
+    if same_timestamp:
+        # Two commands can share a clock tick even though they are distinct jobs.
+        monkeypatch.setattr(time,"time_ns",lambda:1700000000000000000)
     async def go():
         p,db,e,id=await setup(tmp_path)
         r=await e.workflows.launch_locked(id,"launch-123")

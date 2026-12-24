@@ -51,7 +51,7 @@ function blockedReason(action,fromRemote=false){
  if(!supported(action))return "Функция недоступна в текущем адаптере";
  if((current.drive_active||window.remoteControl?.isActive())&&!["stop","dock"].includes(action))return "Активно ручное управление";
  if(!current.start_pending&&current.confirming_action===action&&action!=="stop")return "Дождитесь ответа робота";
- if(current.station_pending&&!["stop","locate"].includes(action))return "Операция станции ещё не разрешена";
+ if((current.station_pending||(page==="dock"&&window.stationCenter?.hasOperation()))&&!["stop","locate"].includes(action))return "Операция станции ещё не разрешена";
  if(current.workflow_active&&!["stop","dock","pause","resume"].includes(action))return "Выполняется программа уборки";
  if(["start","rooms","spot"].includes(action)){
   if(current.start_pending)return "Дождитесь подтверждения запуска. Повтор пока заблокирован.";

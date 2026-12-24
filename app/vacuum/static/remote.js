@@ -4,7 +4,7 @@
  // Physical key codes, not characters: WASD must work in the Russian layout (ЦФЫВ) too.
  // v0.47: W/S drive, A/D turn on the spot, Q/E arc — as the pad shows them.
  const keys={ArrowUp:"forward",ArrowDown:"backward",ArrowLeft:"left",ArrowRight:"right",KeyW:"forward",KeyS:"backward",KeyA:"left",KeyD:"right",KeyQ:"forward_left",KeyE:"forward_right"};
- let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=false,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
+ let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=null,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
  let releaseState="",arming=null,motion=null;
  function releaseFeedback(state){
    releaseState=state;
@@ -43,7 +43,6 @@
    $("drive-panel").hidden=!d.supported;$("drive-unavailable").hidden=!!d.supported;
    $("drive-speed-box").hidden=!!d.experimental;$("drive-arc-note").hidden=!d.experimental;      // ECOVACS moves have no speed
    setText("drive-state",d.supported?(d.active?"Ручной сеанс":d.experimental?"Настоящий робот · экспериментально":"Только в симуляторе"):"Недоступно для этого подключения");
-   const hint=$("drive-hint");if(hint)hint.textContent=d.experimental?"Удерживайте — робот едет. Задержка около секунды: держите его в поле зрения.":"Удерживайте стрелку — робот едет.";
    const err=$("drive-error");if(err){err.hidden=!d.error;err.textContent=d.error||""}
    if(d.error&&lastDriveError!==d.error){lastDriveError=d.error;notify(d.error,true)}
    pose(d);
@@ -95,8 +94,29 @@
    `X ${mm(p.x)} м, Y ${mm(p.y)} м`+(p.heading==null?"":` · курс ${Math.round(p.heading)}°`)+(d.pose_age_s!=null?` · ${d.pose_age_s<5?"только что":d.pose_age_s+" с назад"}`:"")+(p.invalid?" · робот не уверен, где он: нужна перелокализация":""));
   setText("drive-pose-note",sim?"Линия — путь робота.":at?"Линия — путь робота.":"Карта робота недоступна, поэтому показан только курс: стрелка — куда смотрит робот.");
  }
+ function driveReason(){
+   const s=current.state;
+   if(!current.online)return "Нет свежих данных от робота. Проверьте связь.";
+   if(releaseState)return "Новое движение доступно после завершения сеанса.";
+   if(current.drive_active)return "Уже идёт ручное управление. Завершите текущий сеанс.";
+   if(current.start_pending)return "Запуск уборки не подтверждён. Дождитесь ответа робота. Если он поехал, нажмите «Стоп».";
+   if(available===null)return "Проверяем, доступно ли ручное управление…";
+   if(!available)return "Ручное управление недоступно для этого подключения.";
+   if(current.workflow_active)return "Выполняется программа уборки. Дождитесь её завершения или остановите робота.";
+   if(current.station_pending||!(s.station==="idle"||(experimental&&s.station==null)))return "Дождитесь, пока станция освободится.";
+   if(!["idle","docked"].includes(s.status))return "Робот занят. Дождитесь завершения задачи или нажмите «Стоп».";
+   if(s.battery==null&&!experimental)return "Нет данных о заряде. Обновите состояние робота.";
+   if(s.battery!=null&&s.battery<20)return "Низкий заряд. Зарядите робота хотя бы до 20%.";
+   if(busy)return "Дождитесь ответа на предыдущую команду.";
+   return "";
+ }
  function update(){
-   const ready=!releaseState&&available&&current.online&&!busy&&!current.workflow_active&&["idle","docked"].includes(current.state.status)&&(experimental?[null,undefined,"idle"].includes(current.state.station)&&(current.state.battery==null||current.state.battery>=20):current.state.station==="idle"&&(current.state.battery??0)>=20)&&!current.drive_active;
+   const reason=driveReason();
+   const hint=$("drive-hint");
+   const instruction=experimental?"Удерживайте стрелку для движения. Возможна задержка около секунды. Держите робота в поле зрения.":"Удерживайте стрелку для движения. Отпустите, чтобы остановиться.";
+   const text=active?instruction:reason||instruction;
+   if(hint.textContent!==text)hint.textContent=text;
+   const ready=!reason;
    // A held control stays enabled until the release event; other tabs cannot take ownership.
    // ECOVACS manual control has no diagonal moves (only forward, backward and turning in place), so a real robot hides them.
    buttons.forEach(b=>{b.disabled=!active&&!ready;b.setAttribute("aria-pressed",String(active===b.dataset.drive))});
@@ -125,7 +145,11 @@
    const released=halt(),gen=generation;
    await released;
    if(gen!==generation)return;
-   try{const d=await api("/api/drive");if(gen===generation)display(d);await refresh()}catch(e){notify(e.message,true)}
+   try{
+     const d=await api("/api/drive");
+     await refresh();
+     if(gen===generation)display(d);
+   }catch(e){notify(e.message,true)}
  }
  async function begin(direction,owner){
    if(releaseState||active||!available||page!=="control"||document.hidden||$("login").open)return;

@@ -127,6 +127,9 @@ class DriveManager:
             if self.trail and hasattr(self.e,"remote"): self.e.remote.finished(self.trail,self.trail_frame)
             self.lease=None; self.deadline=0.
         await self.e.refresh(force=True)
+        # A delayed start can still take effect while telemetry reports idle.
+        if time.monotonic()<self.e.pending_start_until:
+            raise HTTPException(409,"Previous start has not been reconciled")
         battery=self.e.state.get("battery")
         low=(battery or 0)<20 if self.simulated() else (battery is not None and battery<20)
         if not self.e.online or self.e.station.active() or self.e.workflows.active() or self.e.state.get("status") not in ("idle","docked") or low or self.e.state.get("station") not in ("idle",None if self.cloud() else "idle"):
