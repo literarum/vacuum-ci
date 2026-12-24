@@ -91,7 +91,8 @@ function stepRow(st,i,state){
  if(state==="current"||state==="blocked")text.append(el("p",st.detail,"muted"));
  li.append(mark,text);return li;
 }
-function schedulePreview(){clearTimeout(previewTimer);previewSpec=null;setGo(false);previewTimer=setTimeout(preview,250)}
+// Invalidate the previous response immediately, including during the debounce interval.
+function schedulePreview(){previewSeq++;clearTimeout(previewTimer);previewSpec=null;setGo(false);previewTimer=setTimeout(preview,250)}
 async function preview(){
  const seq=++previewSeq,spec=readSpec();
  if(!spec.name){$("mission-preview-list").replaceChildren(el("li","Укажите название в «Изменить параметры».","muted"));return}

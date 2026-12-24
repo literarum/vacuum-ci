@@ -40,11 +40,12 @@ async function api(path,method="GET",body){
 function supported(action){
  return ["declared","verified","simulated","experimental"].includes(current.capabilities[action]);
 }
-function blockedReason(action){
+function blockedReason(action,fromRemote=false){
  const st=current.state.status;
  if(!authenticated)return "Войдите в приложение";
  if(!current.online)return "Нет свежих данных от робота";
- if(busy)return "Дождитесь ответа на предыдущую команду";
+ if(busy?.action==="stop")return "Ждём ответа на команду остановки";
+ if(busy&&action!=="stop")return "Дождитесь ответа на предыдущую команду";
  if(!supported(action))return "Функция недоступна в текущем адаптере";
  if((current.drive_active||window.remoteControl?.isActive())&&!["stop","dock"].includes(action))return "Активно ручное управление";
  if(!current.start_pending&&current.confirming_action===action&&action!=="stop")return "Дождитесь ответа робота";
@@ -57,7 +58,7 @@ function blockedReason(action){
  }
  if(action==="cancel_dock"&&st!=="returning")return "Робот не возвращается на станцию";
  // v0.47: «Стоп» for a robot at rest with nothing running only looked like a working button.
- if(action==="stop"&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
+ if(action==="stop"&&!fromRemote&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
  if(action==="dock"&&st==="docked")return "Робот уже на станции";
  if(action==="pause"&&st!=="cleaning")return "Нет активной уборки";
  if(action==="resume"&&st!=="paused")return "Уборка не на паузе";
@@ -92,10 +93,16 @@ function updateQuickbar(){
   moving:["cleaning","paused","returning"].includes(st)||manual||busyMission||current.start_pending,away:st!=="docked"&&st!=="returning"};
  // v0.48: «experimental» counts (on a T30C cancel-return and the station are), and the dock page
  // already has the station buttons, so they are not shown twice there.
+ const stopping=busy?.action==="stop"&&current.online;
  const onDock=(location.hash||"").startsWith("#dock");
- for(const b of bar.querySelectorAll("[data-qb]"))b.hidden=!show[b.dataset.qb]||(b.dataset.qb!=="any"&&!["declared","verified","simulated","experimental"].includes(current.capabilities?.[b.dataset.action]))||(onDock&&["empty","wash","dry"].includes(b.dataset.action));
+ for(const b of bar.querySelectorAll("[data-qb]"))b.hidden=stopping||!show[b.dataset.qb]||(b.dataset.qb!=="any"&&!["declared","verified","simulated","experimental"].includes(current.capabilities?.[b.dataset.action]))||(onDock&&["empty","wash","dry"].includes(b.dataset.action));
  for(const g of bar.querySelectorAll(".qb-group"))g.hidden=![...g.children].some(b=>!b.hidden);
  bar.classList.toggle("offline",!current.online);
+ if(stopping){
+  $("qb-text").textContent="Ждём подтверждения остановки";
+  bar.scrollLeft=0;
+  return;
+ }
  $("qb-text").textContent=!current.online?"Нет связи":(labels[st]||fmt(st))+(s.battery==null?"":" · "+Math.round(s.battery)+"%")+(st==="docked"&&s.station&&s.station!=="idle"?" · станция: "+(labels[s.station]||fmt(s.station)).toLowerCase():"");
 }
 // Keep temporary notices below the sticky controls, including a wrapped toolbar.
@@ -109,7 +116,16 @@ if(window.ResizeObserver){
 function renderRobotReply(){
  const box=$("robot-reply"),action=current.confirming_action;
  const pending=!!current.start_pending;
- box.hidden=!authenticated||(!pending&&!action);
+ if(authenticated&&busy?.action==="stop"&&current.online){
+  box.hidden=false;
+  setText("robot-reply-title","Ждём подтверждения остановки");
+  setText("robot-reply-hint","Если робот продолжает движение, остановите его кнопкой на корпусе.");
+  setText("start-wait","");
+  box.classList.remove("check-needed");
+  $("reply-help").hidden=true;
+  return;
+ }
+ box.hidden=!authenticated||(!pending&&!action&&busy?.action!=="stop");
  if(box.hidden)return;
  const expected={cancel_dock:"отмены возврата",stop:"остановки",dock:"возврата на станцию",pause:"паузы",resume:"продолжения уборки"};
  const title=!current.online?"Связь с роботом потеряна":action?"Ждём подтверждения "+(expected[action]||"начала уборки"):"Запуск не подтверждён";
@@ -273,21 +289,35 @@ async function refresh(snapshot=null){
   }
  }
 }
-async function send(action,args={}){
+async function send(action,args={},fromRemote=false){
  // v0.41: every manual «start the whole home» (palette, text command, favourites) off the station
  // goes through «Уборка с места», so the robot cleans where it stands instead of hunting for the dock.
  if(action==="start"&&window.here?.away())return window.here.start();
- if(!can(action)){notify(blockedReason(action),true);return}
+ const reason=blockedReason(action,fromRemote);
+ if(reason){notify(reason,true);return}
+ if(action==="stop"&&window.remoteControl?.isActive())window.remoteControl.leave();
  const generation=++commandGeneration;
- busy=true;updateControls();
+ // Stop may supersede a request after live telemetry has made Stop available.
+ // Page navigation also advances commandGeneration, so track request ownership separately.
+ const request={action};
+ busy=request;updateControls();
  try{
   const key=globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2);
   const r=await api("/api/commands","POST",{action,args,key});
   const quietNote=r.status==="acknowledged"&&["start","rooms"].includes(action)&&current.quiet_hours_active?" Сейчас тихие часы: они ограничивают только автоматические запуски, вы запустили уборку вручную.":"";
   const watched=r.status==="acknowledged"&&OUTCOME[action];
   if(generation===commandGeneration)notify(watched?OUTCOME[action][0]+quietNote:r.status==="acknowledged"?"Команда принята."+quietNote:r.status==="rejected"?"Команда отклонена. "+I18N.message(r.detail||"Проверьте настройки робота."):"Результат не определён. Проверьте состояние перед повтором.",r.status!=="acknowledged");
-  if(watched)watchOutcome(key,action,generation);
- }catch(e){notify(e.message,true)}finally{busy=false;lastHistoryLoad=0;await refresh();updateControls()}
+  if(watched&&generation===commandGeneration)watchOutcome(key,action,generation);
+ }catch(e){
+  if(generation===commandGeneration)notify(e.message,true);
+ }finally{
+  if(busy===request){
+   busy=false;
+   lastHistoryLoad=0;
+   await refresh();
+   updateControls();
+  }
+ }
 }
 // v0.36: "accepted" is not "done" — the server watches the robot; the page reports what happened.
 const OUTCOME={start:["Команда отправлена — ждём, когда робот начнёт уборку…","Робот начал уборку"],rooms:["Команда отправлена — ждём, когда робот начнёт уборку комнат…","Робот начал уборку. Проверьте выбранные комнаты на карте."],

@@ -25,7 +25,12 @@ function update(){
  $("next-action").textContent=notConnected?"Как подключить":away?"Начать уборку здесь":picked?"Убрать выбранные · "+selected.size:ready?(window.nextScheduled?"Открыть расписание":"Настроить расписание"):choice?.[1]||"Нет действия";
  $("next-action").disabled=away?!!window.here.reason():picked?$("ov-clean").disabled:notConnected||ready?false:!next||!can(next);
  $("next-action").dataset.go=ready&&!away&&!picked?"schedule":"";$("next-action").dataset.clean=picked?"1":"";$("next-action").dataset.here=away?"1":"";
- if(online&&current.start_pending){
+ if(online&&busy?.action==="stop"){
+  $("next-action-title").textContent="Остановка запрошена";
+  $("next-action-detail").textContent="Проверьте, остановился ли робот. Если он продолжает движение, нажмите кнопку на корпусе.";
+  const b=$("next-action");b.textContent="Открыть журнал";b.disabled=false;
+  b.dataset.go="history";b.dataset.clean="";b.dataset.here="";
+ }else if(online&&current.start_pending){
   $("next-action-title").textContent="Проверьте состояние робота";
   $("next-action-detail").textContent="Если уборка уже началась, повторять команду не нужно.";
   const b=$("next-action");b.textContent="Открыть журнал";b.disabled=false;

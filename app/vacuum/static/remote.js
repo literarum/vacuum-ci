@@ -4,7 +4,7 @@
  // Physical key codes, not characters: WASD must work in the Russian layout (ЦФЫВ) too.
  // v0.47: W/S drive, A/D turn on the spot, Q/E arc — as the pad shows them.
  const keys={ArrowUp:"forward",ArrowDown:"backward",ArrowLeft:"left",ArrowRight:"right",KeyW:"forward",KeyS:"backward",KeyA:"left",KeyD:"right",KeyQ:"forward_left",KeyE:"forward_right"};
- let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=false,loadGeneration=0,telemetrySignature="",gamepadBlocked=true,stopPending=false;
+ let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=false,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
  const releaseLease=(id)=>fetch("/api/drive/release",{method:"POST",headers:{"X-Vacuum-Client":"1","Content-Type":"application/json"},body:JSON.stringify({lease:id}),keepalive:true,cache:"no-store"}).catch(()=>{});
  function display(d){
    available=d.supported;experimental=!!d.experimental;
@@ -70,7 +70,7 @@
    // ECOVACS manual control has no diagonal moves (only forward, backward and turning in place), so a real robot hides them.
    buttons.forEach(b=>{b.disabled=!active&&!ready;b.setAttribute("aria-pressed",String(active===b.dataset.drive))});
    $("drive-release").disabled=!active&&!lease;
-   $("remote-stop").disabled=stopPending||!current.capabilities.stop||!current.online;
+   $("remote-stop").disabled=!!blockedReason("stop",true);
    const t=current.state, vals=[["Состояние",labels[t.status]||fmt(t.status)],["Заряд",t.battery==null?"—":Math.round(t.battery)+"%"],["Станция",labels[t.station]||fmt(t.station)],["Мощность",I18N.label(I18N.power,t.power)],["Вода",I18N.label(I18N.water,t.water)],["Режим",I18N.label(I18N.modes,t.mode)],["Ошибка",t.error?I18N.message(String(t.error)):"Нет"],["Связь",current.online?"Доступна":"Устарела"]];
    const sig=JSON.stringify(vals);if(sig!==telemetrySignature){telemetrySignature=sig;rowsOrEmpty("remote-telemetry",vals.map(([k,v])=>{const row=el("div",undefined,"telemetry-row");row.append(el("span",k),el("strong",v));return row}),"Нет данных")}
 
@@ -122,13 +122,8 @@
  $("drive-keyboard").addEventListener("change",()=>{if(!$("drive-keyboard").checked&&source?.startsWith("key:"))stopAndRefresh()});
  $("drive-release").addEventListener("click",stopAndRefresh);
  $("drive-speed").addEventListener("input",()=>setText("drive-speed-value",$("drive-speed").value+"%"));
- $("remote-stop").addEventListener("click",async()=>{
-   if(stopPending)return;stopPending=true;halt();$("remote-stop").disabled=true;
-   try{
-     const r=await api("/api/commands","POST",{action:"stop",args:{},key:globalThis.crypto?.randomUUID?.()||"stop-"+Date.now()+"-"+Math.random().toString(36).slice(2)});
-     notify(r.status==="acknowledged"?"Команда «Стоп» принята. Убедитесь, что робот действительно остановился.":"Неизвестно, остановился ли робот: проверьте его.",r.status!=="acknowledged");
-   }catch(e){notify(e.message,true)}finally{stopPending=false;await refresh();update()}
- });
+ // The dedicated remote Stop remains available even if telemetry still says idle.
+ $("remote-stop").addEventListener("click",()=>send("stop",{},true));
  async function extras(){
    // v0.37: «Настройки уборки» — one row per setting (name and hint left, control right), applied
    // as soon as it is changed, like system settings. Rows that cannot work say why.
