@@ -40,7 +40,7 @@ async function api(path,method="GET",body){
 function supported(action){
  return ["declared","verified","simulated","experimental"].includes(current.capabilities[action]);
 }
-function blockedReason(action){
+function blockedReason(action,fromRemote=false){
  const st=current.state.status;
  if(!authenticated)return "Войдите в приложение";
  if(!current.online)return "Нет свежих данных от робота";
@@ -58,7 +58,7 @@ function blockedReason(action){
  }
  if(action==="cancel_dock"&&st!=="returning")return "Робот не возвращается на станцию";
  // v0.47: «Стоп» for a robot at rest with nothing running only looked like a working button.
- if(action==="stop"&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
+ if(action==="stop"&&!fromRemote&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
  if(action==="dock"&&st==="docked")return "Робот уже на станции";
  if(action==="pause"&&st!=="cleaning")return "Нет активной уборки";
  if(action==="resume"&&st!=="paused")return "Уборка не на паузе";
@@ -289,11 +289,13 @@ async function refresh(snapshot=null){
   }
  }
 }
-async function send(action,args={}){
+async function send(action,args={},fromRemote=false){
  // v0.41: every manual «start the whole home» (palette, text command, favourites) off the station
  // goes through «Уборка с места», so the robot cleans where it stands instead of hunting for the dock.
  if(action==="start"&&window.here?.away())return window.here.start();
- if(!can(action)){notify(blockedReason(action),true);return}
+ const reason=blockedReason(action,fromRemote);
+ if(reason){notify(reason,true);return}
+ if(action==="stop"&&window.remoteControl?.isActive())window.remoteControl.leave();
  const generation=++commandGeneration;
  // Stop may supersede a request after live telemetry has made Stop available.
  // Page navigation also advances commandGeneration, so track request ownership separately.

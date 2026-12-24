@@ -38,10 +38,15 @@ with sync_playwright() as pw:
         page.wait_for_selector("#qb-text:has-text('Уборка')")
         assert stop.is_visible() and stop.is_enabled(), "Stop blocked while waiting for the start reply"
         assert page.locator('#quickbar [data-action="pause"]').is_disabled()
-        stop.press("Enter")
+        if release_start_first:
+            stop.press("Enter")
+        else:
+            page.locator("[data-bottom=control]").click()
+            page.locator("#remote-stop").press("Enter")
         page.wait_for_selector("body[data-held-stop]")
         assert page.request.get(base+"/api/state").json()["state"]["status"]=="idle"
         assert stop.is_disabled()
+        assert page.is_disabled("#remote-stop"), "Stop can be repeated from remote control"
         page.wait_for_selector("#qb-text:has-text('Ждём подтверждения остановки')")
         assert "Остановка запрошена" in page.inner_text("#next-action-title")
         assert page.locator("#qb-text").evaluate("""e=>{
@@ -52,6 +57,7 @@ with sync_playwright() as pw:
             page.evaluate("held.start()")
             page.wait_for_selector("body[data-held-start]",state="detached")
             page.wait_for_selector("#robot-reply:has-text('остановки')")
+            page.wait_for_selector("#ov-clean:has-text('Начать уборку здесь')")
             assert page.is_disabled("#ov-clean") and stop.is_disabled()
             page.screenshot(path=str(out/"waiting-for-stop.png"))
         page.evaluate("held.stop()")
@@ -60,6 +66,8 @@ with sync_playwright() as pw:
             page.evaluate("held.start()")
             page.wait_for_selector("body[data-held-start]",state="detached")
             assert "Робот остановлен" in page.inner_text("#notice")
+            page.wait_for_selector("#remote-stop:enabled")
+            assert stop.is_disabled()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         if release_start_first:
             page.click('#quickbar [data-action="dock"]')
