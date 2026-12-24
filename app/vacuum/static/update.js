@@ -13,7 +13,7 @@
   let line="",tone="";
   if(last&&last.status==="failed"&&!pend){line="Прошлое обновление не установилось: "+(last.error||"неизвестная причина")+". Работает прежняя версия.";tone="bad"}
   else if(pend)line="Версия "+pend.version+" скачана и установится при следующем запуске Vacuum.";
-  else if(c?.status==="access_required"){line=c.message;tone="bad"}
+  else if(c?.status==="access_required"||c?.status==="check_failed"){line=c.message;tone="bad"}
   else if(c&&c.available)line="Доступна версия "+c.latest+(c.source==="branch"?" (основная ветка на GitHub)":"")+".";
   else if(c)line="Установлена последняя версия."+(state.checked_at?" Проверено "+ago(state.checked_at)+".":"");
   else if(last&&last.status==="installed"&&last.version===state.current)line="Обновлено с версии "+last.from+" "+(last.at||"")+".";
@@ -34,7 +34,7 @@
  async function load(){if(!allowed())return;try{state=await api("/api/update");render()}catch{}}
  async function check(force,quiet){
   const b=$("update-check");b.disabled=true;if(!quiet)$("update-line").textContent="Проверяем GitHub…";
-  try{offer=await api("/api/update/check","POST",{force,background:quiet});if(offer.status!=="access_required")localStorage.setItem(KEY,String(Date.now()));await load();
+  try{offer=await api("/api/update/check","POST",{force,background:quiet});if(offer.status!=="access_required"&&offer.status!=="check_failed")localStorage.setItem(KEY,String(Date.now()));await load();
    if(offer.available&&quiet)notify("Доступна новая версия Vacuum "+offer.latest+". Обновить — «Настройки» → «Обновление».");
    if(!quiet)$("update-line").focus?.()}
   catch(e){if(!quiet){$("update-line").textContent=e.message;$("update-line").className="update-line bad"}}

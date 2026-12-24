@@ -54,11 +54,19 @@ with sync_playwright() as pw:
     print("Calendar download OK",flush=True)
     page.goto(base+"/#overview")
     page.wait_for_selector("#quickbar")
+    page.evaluate("""async ()=>{
+        syncLive();
+        window.lastGood=await (await fetch('/api/state')).text();
+    }""")
     context.set_offline(True)
     page.click("#refresh")
     page.wait_for_selector("#qb-text:has-text('Нет связи')",timeout=8000)
     assert page.is_disabled("#ov-clean")
     assert "Последние данные" in page.inner_text("#observed")
+    # A buffered state event cannot confirm that HTTP commands work again.
+    page.evaluate("""()=>liveStream.dispatchEvent(new MessageEvent("state",{data:window.lastGood}))""")
+    assert page.is_visible("#connection-retry"), "Buffered state hid the reconnect action"
+    assert page.is_disabled("#ov-clean")
     # Retry is only visible during the outage. Reconnection itself refreshes state.
     with page.expect_event("requestfailed",predicate=lambda r:r.url.endswith("/api/state"),timeout=8000):
         page.click("#connection-retry")

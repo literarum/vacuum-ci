@@ -40,9 +40,15 @@ def test_remote_arm_exclusive_and_release(client):
     assert command(client,"start").status_code==200
 
 def test_remote_replay_and_rate(client):
+    # Exercise the actual limiter independently of HTTP and scheduler latency.
+    now=[0.0]
+    client.app.state.engine.drive.clock=lambda:now[0]
     token=arm(client); assert pulse(client,token).status_code==200
     assert pulse(client,token).status_code==409
+    now[0]=0.099
     assert pulse(client,token,2).status_code==429
+    now[0]=0.100
+    assert pulse(client,token,2).status_code==200
 
 @pytest.mark.parametrize("arg",[{"duration_ms":401},{"duration_ms":True},{"speed":101},{"direction":"arbitrary"},{"seq":0},{"extra":"bad"}])
 def test_remote_bad_payload(client,arg):

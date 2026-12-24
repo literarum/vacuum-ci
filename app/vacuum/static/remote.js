@@ -5,7 +5,38 @@
  // v0.47: W/S drive, A/D turn on the spot, Q/E arc — as the pad shows them.
  const keys={ArrowUp:"forward",ArrowDown:"backward",ArrowLeft:"left",ArrowRight:"right",KeyW:"forward",KeyS:"backward",KeyA:"left",KeyD:"right",KeyQ:"forward_left",KeyE:"forward_right"};
  let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=false,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
- const releaseLease=(id)=>fetch("/api/drive/release",{method:"POST",headers:{"X-Vacuum-Client":"1","Content-Type":"application/json"},body:JSON.stringify({lease:id}),keepalive:true,cache:"no-store"}).catch(()=>{});
+ let releaseState="",arming=null,motion=null;
+ function releaseFeedback(state){
+   releaseState=state;
+   const hint=$("drive-release-status");
+   hint.hidden=!state;
+   hint.textContent=state==="waiting"?"Завершаем ручное управление. Если робот продолжает ехать, нажмите кнопку на корпусе.":state==="checking"?"Проверяем состояние…":
+    state?"Завершение сеанса не подтверждено. Если робот едет, нажмите кнопку на корпусе. Затем проверьте состояние.":"";
+   $("drive-recheck").hidden=state!=="unknown";
+   updateControls();
+ }
+ async function releaseLease(id){
+   releaseFeedback("waiting");
+   // A lost reply must not leave the user waiting indefinitely. Never replay release.
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),10000);
+   let confirmed=false;
+   try{
+     const r=await fetch("/api/drive/release",{method:"POST",headers:{"X-Vacuum-Client":"1","Content-Type":"application/json"},body:JSON.stringify({lease:id}),keepalive:true,cache:"no-store",signal:controller.signal});
+     confirmed=r.ok&&(await r.json()).released===true;
+   }catch{confirmed=false}finally{clearTimeout(timeout)}
+   releaseFeedback(confirmed?"":"unknown");
+ }
+ $("drive-recheck").addEventListener("click",async()=>{
+   if(releaseState!=="unknown")return;
+   releaseFeedback("checking");
+   try{
+     const d=await api("/api/drive");
+     display(d);
+     releaseFeedback(d.active===false?"":"unknown");
+     await refresh();
+   }catch(e){releaseFeedback("unknown");notify(e.message,true)}
+ });
  function display(d){
    available=d.supported;experimental=!!d.experimental;
    // simulator, or a real robot through ECOVACS' manual-control command (v0.36, experimental); the position panel stays
@@ -65,7 +96,7 @@
   setText("drive-pose-note",sim?"Линия — путь робота.":at?"Линия — путь робота.":"Карта робота недоступна, поэтому показан только курс: стрелка — куда смотрит робот.");
  }
  function update(){
-   const ready=available&&current.online&&!busy&&!current.workflow_active&&["idle","docked"].includes(current.state.status)&&(experimental?[null,undefined,"idle"].includes(current.state.station)&&(current.state.battery==null||current.state.battery>=20):current.state.station==="idle"&&(current.state.battery??0)>=20)&&!current.drive_active;
+   const ready=!releaseState&&available&&current.online&&!busy&&!current.workflow_active&&["idle","docked"].includes(current.state.status)&&(experimental?[null,undefined,"idle"].includes(current.state.station)&&(current.state.battery==null||current.state.battery>=20):current.state.station==="idle"&&(current.state.battery??0)>=20)&&!current.drive_active;
    // A held control stays enabled until the release event; other tabs cannot take ownership.
    // ECOVACS manual control has no diagonal moves (only forward, backward and turning in place), so a real robot hides them.
    buttons.forEach(b=>{b.disabled=!active&&!ready;b.setAttribute("aria-pressed",String(active===b.dataset.drive))});
@@ -78,32 +109,47 @@
  }
  function halt(){
    generation++;active=null;source=null;gamepadBlocked=true;clearTimeout(timer);timer=null;const old=lease;lease=null;seq=0;
-   const released=old?releaseLease(old):Promise.resolve();
-   updateControls();return released;
+   // Cancel the local wait immediately. The server still needs an explicit
+   // release because it may already have received this movement pulse.
+   motion?.abort();motion=null;
+   const request=arming;arming=null;
+   if(old)return releaseLease(old);
+   if(request){
+     // Key up before arm replied: relinquish that session without ever sending a pulse.
+     releaseFeedback("waiting");
+     return request.then(d=>releaseLease(d.lease),()=>releaseFeedback("unknown"));
+   }
+   updateControls();return Promise.resolve();
  }
  async function stopAndRefresh(){
-   await halt();
-   try{display(await api("/api/drive"));await refresh()}catch(e){notify(e.message,true)}
+   const released=halt(),gen=generation;
+   await released;
+   if(gen!==generation)return;
+   try{const d=await api("/api/drive");if(gen===generation)display(d);await refresh()}catch(e){notify(e.message,true)}
  }
  async function begin(direction,owner){
-   if(active||!available||page!=="control"||document.hidden||$("login").open)return;
+   if(releaseState||active||!available||page!=="control"||document.hidden||$("login").open)return;
    if(!buttons.find(b=>b.dataset.drive===direction)||buttons.find(b=>b.dataset.drive===direction).disabled)return;
    active=direction;source=owner;const gen=++generation;updateControls();
+   const arm=()=>{arming=api("/api/drive/arm","POST",{});return arming};
    try{
      let armed;
-     try{armed=await api("/api/drive/arm","POST",{})}
-     catch(e){if(!/Another manual/.test(e.raw||"")&&!/другом окне/.test(e.message))throw e;await new Promise(r=>setTimeout(r,700));if(gen!==generation)return;armed=await api("/api/drive/arm","POST",{})}
-     if(gen!==generation){await releaseLease(armed.lease);return}
+     try{armed=await arm()}
+     catch(e){if(gen!==generation)return;arming=null;if(!/Another manual/.test(e.raw||"")&&!/другом окне/.test(e.message))throw e;await new Promise(r=>setTimeout(r,700));if(gen!==generation)return;armed=await arm()}
+     if(gen!==generation)return;
+     arming=null;
      lease=armed.lease;seq=0;
      const pulse=async()=>{
        if(gen!==generation||!active||!lease||document.hidden)return;
        try{
-         const d=await api("/api/drive/pulse","POST",{lease,seq:++seq,direction:active,speed:Number($("drive-speed").value),duration_ms:350});
-         if(gen!==generation)return;display(d);
+         motion=new AbortController();
+         const d=await api("/api/drive/pulse","POST",{lease,seq:++seq,direction:active,speed:Number($("drive-speed").value),duration_ms:350},motion.signal);
+         if(gen!==generation)return;
+         motion=null;display(d);
          timer=setTimeout(pulse,200);
        }catch(e){if(gen===generation){halt();notify(e.message,true)}}
      };await pulse();
-   }catch(e){if(gen===generation){halt();notify(e.message,true)}}
+   }catch(e){if(gen===generation){arming=null;halt();notify(e.message,true)}}
  }
  for(const b of buttons){
    b.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);begin(b.dataset.drive,`pointer:${e.pointerId}`)});
@@ -191,7 +237,7 @@
  },80);
  $("extra-refresh").addEventListener("click",extras);
  // v0.39: «Положение и курс» stays current while the Pult is open (every 3 s; the server asks the robot at most that often).
- setInterval(()=>{if(page==="control"&&!active&&!document.hidden)api("/api/drive").then(display).catch(()=>{})},3000);
+ setInterval(()=>{if(page==="control"&&!active&&!releaseState&&!document.hidden)readDrive().catch(()=>{})},3000);
  // v0.47: the Pult in four tabs instead of one long page; the last chosen tab is remembered.
  const tabs=[...document.querySelectorAll("[data-ctl]")];
  function tab(name,focus){
@@ -203,6 +249,10 @@
  tabs.forEach((t,i)=>{t.addEventListener("click",()=>tab(t.dataset.ctl));t.addEventListener("keydown",e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(k){e.preventDefault();tab(tabs[(i+k+tabs.length)%tabs.length].dataset.ctl,true)}else if(e.key==="Home"||e.key==="End"){e.preventDefault();tab(tabs[e.key==="Home"?0:tabs.length-1].dataset.ctl,true)}})});
  try{tab(localStorage.getItem("vacuum-ctl-tab")||"drive")}catch{tab("drive")}
  window.controlTab=tab;
- window.remoteControl={isActive:()=>!!active,update,leave:()=>{gamepadBlocked=true;halt()},open:async()=>{try{display(await api("/api/drive"));await extras()}catch(e){notify(e.message,true)}}};
+ async function readDrive(){
+   const gen=generation,d=await api("/api/drive");
+   if(gen===generation&&!active)display(d);
+ }
+ window.remoteControl={releaseState:()=>releaseState,isActive:()=>!!active,update,leave:()=>{gamepadBlocked=true;halt()},open:async()=>{try{await readDrive();await extras()}catch(e){notify(e.message,true)}}};
  update();
 })();
