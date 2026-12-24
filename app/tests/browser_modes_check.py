@@ -22,6 +22,7 @@ with sync_playwright() as pw:
         return response.request.post_data_json
     page.goto(base+"/#map")
     page.wait_for_selector("#clean-rooms:enabled")
+    assert page.inner_text("#clean-rooms")=="Убрать весь дом"
     page.select_option("#room-mode","2")
     post=run("#clean-rooms")
     assert post["action"]=="start" and post["args"]=={"mode":2},post["args"]
@@ -69,6 +70,46 @@ with sync_playwright() as pw:
     page.wait_for_selector("#program-reason:has-text('Карта изменилась')")
     page.click("#program-dismiss")
     assert page.is_hidden("#program-failure")
+    # Save a program made for another set of capabilities.
+    program = {"name":"Утро","min_battery":45,"steps":[{"rooms":[],"mode":0,"passes":2}]}
+    created = page.request.post(base+"/api/workflows",headers={"X-Vacuum-Client":"1"},data=program)
+    assert created.ok
+    page.goto(base+"/#composer")
+    saved = page.locator("#workflows [data-workflow-start]").first
+    saved.wait_for()
+    assert saved.is_disabled()
+    assert page.locator('#workflow-mode-0 option[value="0"]').is_disabled()
+    assert "Этап 1" in page.inner_text("#workflows")
+    copy_button=page.locator("#workflows [data-workflow-copy]").first
+    page.fill("#workflow-name","Мой черновик")
+    copy_button.click()
+    page.click("#workflow-keep")
+    assert page.input_value("#workflow-name")=="Мой черновик"
+    copy_button.click()
+    page.click("#workflow-use-copy")
+    assert page.input_value("#workflow-mode-0")=="0"
+    assert page.input_value("#workflow-passes-0")=="2"
+    assert page.input_value("#workflow-battery")=="45"
+    submit = page.locator("#workflow-form button[type=submit]")
+    assert submit.is_disabled()
+    page.select_option("#workflow-mode-0","2")
+    assert submit.is_enabled()
+    with page.expect_response(lambda r:r.url.endswith("/api/workflows") and r.request.method=="POST"):
+        submit.click()
+    programs=page.request.get(base+"/api/workflows").json()
+    assert len(programs)==2 and sorted(w["steps"][0]["mode"] for w in programs)==[0,2]
+    assert all(w["min_battery"]==45 and w["steps"][0]["passes"]==2 for w in programs)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.locator("#workflows [data-workflow-copy]").nth(1).wait_for()
+    assert page.locator("#workflows").evaluate("""list => {
+        const bounds = list.getBoundingClientRect();
+        return [...list.querySelectorAll("button")].every(button => {
+            const r = button.getBoundingClientRect();
+            return r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
+        });
+    }""")
+    page.locator("#workflows").screenshot(path=str(out/"program-options.png"))
+    print("Unavailable mode blocked, corrected copy saved, original unchanged",flush=True)
     page.goto(base+"/#map")
     build=page.locator("#map-view .map-empty button.primary")
     build.focus()

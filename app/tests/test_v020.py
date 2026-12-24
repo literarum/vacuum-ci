@@ -185,9 +185,17 @@ def test_self_signed_certificate_is_shown_then_pinned(env,tls_ha):
         body["values"]["HA_TLS_CERT"]="bm90LWEtY2VydA=="
         assert c.post("/api/setup/discover",headers=H,json=body).status_code==422
 
-def test_pinned_certificate_rejects_a_different_server(tls_ha):
+def test_pinned_certificate_rejects_a_different_server(tls_ha, tmp_path):
     from vacuum import tlspin
-    other=subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout","/dev/null","-subj","/CN=x","-days","1","-outform","DER"],capture_output=True,check=True).stdout
+    # Some Windows OpenSSL builds create a literal file named nul for os.devnull.
+    key = tmp_path / "other-server.key"
+    try:
+        other = subprocess.run([
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key),
+            "-subj", "/CN=x", "-days", "1", "-outform", "DER",
+        ], capture_output=True, check=True).stdout
+    finally:
+        key.unlink(missing_ok=True)
     async def go():
         async with httpx.AsyncClient(verify=tlspin.context(base64.b64encode(other).decode())) as c:
             with pytest.raises(httpx.ConnectError): await c.get(tls_ha+"/api/")

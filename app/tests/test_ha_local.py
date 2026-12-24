@@ -514,7 +514,7 @@ def test_wsl_listens_on_its_own_address_too_except_in_mirrored_mode(tmp_path,mon
     assert ha_local.private_ipv4("127.0.0.1 169.254.1.1 8.8.8.8 172.20.0.3")=="172.20.0.3"
 
 def test_relay_reaches_home_assistant_in_wsl_when_forwarding_does_not(tmp_path,monkeypatch):
-    """A real TCP relay: 127.0.0.1:port -> the distribution's address (127.0.0.2 stands in)."""
+    """Exercise both real TCP hops, including on macOS without a 127.0.0.2 alias."""
     port=ha_local.free_port(18200)
     monkeypatch.setenv("VACUUM_HA_PORT",str(port))
     m=LocalHA(base=tmp_path/"ha",runner=Runner(),platform="win32"); m.wsl_ip="127.0.0.2"
@@ -524,7 +524,19 @@ def test_relay_reaches_home_assistant_in_wsl_when_forwarding_does_not(tmp_path,m
         writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: %d\r\nconnection: close\r\n\r\n%s" % (len(body),body))
         await writer.drain(); writer.close()
     async def go():
-        srv=await asyncio.start_server(fake_ha,"127.0.0.2",port)
+        srv=await asyncio.start_server(fake_ha,"127.0.0.1",0)
+        upstream=srv.sockets[0].getsockname()[1]
+        assert upstream!=port
+        # Only translate the simulated WSL endpoint. The probe and relay must
+        # still connect to the correct host and port and exchange real HTTP.
+        loop=asyncio.get_running_loop()
+        connect=loop.create_connection
+        async def connect_local(factory,host=None,port=None,**kwargs):
+            if host=="127.0.0.2":
+                assert port==m.port
+                host,port="127.0.0.1",upstream
+            return await connect(factory,host,port,**kwargs)
+        monkeypatch.setattr(loop,"create_connection",connect_local)
         try:
             assert await m.responding() is False
             assert await m.relay_to_wsl() is True

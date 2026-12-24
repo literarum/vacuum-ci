@@ -2,6 +2,9 @@ name: checks
 on: [push, pull_request]
 permissions:
   contents: read
+env:
+  # The app and its test fixtures use UTF-8 on every platform.
+  PYTHONUTF8: "1"
 # The application lives in app/; the repository root holds only «Запустить Vacuum» and README.
 defaults:
   run:
