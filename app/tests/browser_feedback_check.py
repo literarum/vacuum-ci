@@ -35,7 +35,10 @@ with sync_playwright() as pw:
     assert "сек" in page.inner_text("#start-wait")
     assert page.locator("#robot-reply").bounding_box()["height"]<265
     page.screenshot(path=str(out/"unconfirmed.png"))
-    stop.click()
+    # The pending label appears immediately, before the server records the command.
+    with page.expect_response(lambda r:r.url.endswith("/api/commands") and r.request.method=="POST") as reply:
+        stop.click()
+    assert reply.value.ok and reply.value.request.post_data_json["action"]=="stop"
     page.wait_for_selector("#robot-reply:has-text('останов')",timeout=6000)
     actions=[x["action"] for x in page.request.get(base+"/api/history").json()["commands"]]
     assert actions.count("start")==2 and actions.count("stop")==1,actions
