@@ -14,7 +14,7 @@
  function reason(){
   if(!authenticated)return "Войдите в приложение";
   if(!current.online)return "Нет свежих данных от робота";
-  if(busy)return blockedReason("start");
+  if(busy||window.remoteControl?.releaseState())return blockedReason("start");
   if(!["declared","verified","simulated","experimental"].includes(current.capabilities?.start))return "Это подключение не умеет запускать уборку";
   if(current.here?.active)return "Уборка с места уже идёт";
   if(current.drive_active||window.remoteControl?.isActive())return "Активно ручное управление";

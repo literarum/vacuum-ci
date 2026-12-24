@@ -18,7 +18,7 @@ def test_version_and_cache():
     assert __version__ == "0.53.0"
     assert 'id="voice-install" hidden' in HTML
     sw = js("sw.js")
-    assert 'const CACHE="vacuum-shell-v53"' in sw
+    assert 'const CACHE="vacuum-shell-v54"' in sw
     for asset in ("depth.js", "metering.js", "intent.js", "webhook.js"):
         assert f'"/static/{asset}"' in sw
         assert f'src="/static/{asset}"' in HTML

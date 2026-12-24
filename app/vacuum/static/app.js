@@ -23,13 +23,14 @@ let current={state:{},capabilities:{},online:false},mapData={rooms:[]},selected=
 let mapRevision=null,lastMapImage=0,lastHistoryLoad=0,historyFingerprint="";
 let noticePage="", commandGeneration=0;
 function notify(text,err=false){const n=$("notice");noticePage=page;if(n.textContent===text&&n.classList.contains("error")===err)return;n.textContent=text;n.classList.toggle("error",err);n.tabIndex=text?0:-1;window.experience?.notice(text,err)}
-async function api(path,method="GET",body){
+async function api(path,method="GET",body,signal){
  const options={method,headers:{"X-Vacuum-Client":"1"},cache:"no-store"};
  if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
  // Only reads get a client-side timeout. Mutations are never automatically retried.
  const controller=method==="GET"?new AbortController():null;
  const timer=controller?setTimeout(()=>controller.abort(),30000):null;
  if(controller)options.signal=controller.signal;
+ else if(signal)options.signal=signal;
  let r;try{r=await fetch(path,options)}catch{const e=Error(method==="GET"?"Нет связи с приложением или превышено время ожидания. Проверьте, запущен ли Vacuum.":"Связь прервана. Результат команды неизвестен — проверьте состояние перед повтором.");e.transport=true;throw e}finally{if(timer)clearTimeout(timer)}
  if(r.status===401&&path!=="/api/login"&&path!=="/api/pair"){authenticated=false;current.online=false;updateControls();window.experience?.update();if(!$("login").open)$("login").showModal();throw Error("Сеанс закончился. Войдите снова.")}
  let d;try{d=await r.json()}catch{throw Error(r.ok?"Сервер вернул неверный формат":"Сервер ответил ошибкой (HTTP "+r.status+"). Перезапустите Vacuum.")}
@@ -46,6 +47,7 @@ function blockedReason(action,fromRemote=false){
  if(!current.online)return "Нет свежих данных от робота";
  if(busy?.action==="stop")return "Ждём ответа на команду остановки";
  if(busy&&action!=="stop")return "Дождитесь ответа на предыдущую команду";
+ if(action!=="stop"&&window.remoteControl?.releaseState())return "Проверьте завершение ручного управления на пульте";
  if(!supported(action))return "Функция недоступна в текущем адаптере";
  if((current.drive_active||window.remoteControl?.isActive())&&!["stop","dock"].includes(action))return "Активно ручное управление";
  if(!current.start_pending&&current.confirming_action===action&&action!=="stop")return "Дождитесь ответа робота";
@@ -58,7 +60,7 @@ function blockedReason(action,fromRemote=false){
  }
  if(action==="cancel_dock"&&st!=="returning")return "Робот не возвращается на станцию";
  // v0.47: «Стоп» for a robot at rest with nothing running only looked like a working button.
- if(action==="stop"&&!fromRemote&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
+ if(action==="stop"&&!fromRemote&&!window.remoteControl?.releaseState()&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
  if(action==="dock"&&st==="docked")return "Робот уже на станции";
  if(action==="pause"&&st!=="cleaning")return "Нет активной уборки";
  if(action==="resume"&&st!=="paused")return "Уборка не на паузе";
@@ -88,18 +90,24 @@ function updateQuickbar(){
  const bar=$("quickbar");if(!bar)return;
  const s=current.state||{},st=s.status,none=!authenticated||current.provider==="none"||!current.provider;
  bar.hidden=none;if(none)return;
- const manual=!!(current.drive_active||window.remoteControl?.isActive()),busyMission=!!(current.here?.active||current.explore?.active||current.workflow_active);
+ const releasing=current.online&&window.remoteControl?.releaseState();
+ const manual=!!(releasing||current.drive_active||window.remoteControl?.isActive()),busyMission=!!(current.here?.active||current.explore?.active||current.workflow_active);
  const show={cleaning:st==="cleaning",paused:st==="paused",returning:st==="returning",docked:st==="docked",any:true,
   moving:["cleaning","paused","returning"].includes(st)||manual||busyMission||current.start_pending,away:st!=="docked"&&st!=="returning"};
  // v0.48: «experimental» counts (on a T30C cancel-return and the station are), and the dock page
  // already has the station buttons, so they are not shown twice there.
  const stopping=busy?.action==="stop"&&current.online;
  const onDock=(location.hash||"").startsWith("#dock");
- for(const b of bar.querySelectorAll("[data-qb]"))b.hidden=stopping||!show[b.dataset.qb]||(b.dataset.qb!=="any"&&!["declared","verified","simulated","experimental"].includes(current.capabilities?.[b.dataset.action]))||(onDock&&["empty","wash","dry"].includes(b.dataset.action));
+ for(const b of bar.querySelectorAll("[data-qb]"))b.hidden=stopping||(releasing&&b.dataset.action!=="stop")||!show[b.dataset.qb]||(b.dataset.qb!=="any"&&!["declared","verified","simulated","experimental"].includes(current.capabilities?.[b.dataset.action]))||(onDock&&["empty","wash","dry"].includes(b.dataset.action));
  for(const g of bar.querySelectorAll(".qb-group"))g.hidden=![...g.children].some(b=>!b.hidden);
  bar.classList.toggle("offline",!current.online);
  if(stopping){
   $("qb-text").textContent="Ждём подтверждения остановки";
+  bar.scrollLeft=0;
+  return;
+ }
+ if(releasing){
+  $("qb-text").textContent=releasing==="unknown"?"Проверьте пульт":"Завершаем сеанс…";
   bar.scrollLeft=0;
   return;
  }
@@ -651,7 +659,13 @@ function syncLive(){
  if(!authenticated||document.hidden||!globalThis.EventSource){if(liveStream){liveStream.close();liveStream=null}return}
  if(liveStream)return;
  liveStream=new EventSource("/api/state/stream");
- liveStream.addEventListener("state",ev=>{if(!authenticated||document.hidden)return;try{const snapshot=JSON.parse(ev.data);lastStream=Date.now();refresh(snapshot)}catch{lastStream=0}});
+ liveStream.addEventListener("state",ev=>{
+  if(!authenticated||document.hidden)return;
+  // Buffered telemetry cannot prove the HTTP command path has recovered.
+  // Keep polling /api/state until a fresh request succeeds.
+  if(current.transportError){lastStream=0;return}
+  try{const snapshot=JSON.parse(ev.data);lastStream=Date.now();refresh(snapshot)}catch{lastStream=0}
+ });
  liveStream.onerror=()=>{lastStream=0;if(!authenticated){liveStream?.close();liveStream=null}};
 }
 setInterval(()=>{syncLive();if(!document.hidden&&Date.now()-lastStream>5000)refresh()},3000);
