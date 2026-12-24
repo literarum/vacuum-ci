@@ -206,6 +206,18 @@ def test_rollback_brings_the_previous_version_back(tmp_path):
     assert not (app / "vacuum/static/new.js").exists() and (app / ".env").read_text() == "VACUUM_TOKEN=secret\n"
     assert su.previous_version(app) == "0.37.0"                         # and forward again, if wanted
 
+def test_background_failure_is_visible_and_uncached(c,monkeypatch):
+    def offline(*args):
+        raise su.UpdateError("GitHub недоступен")
+    monkeypatch.setattr(su,"check",offline)
+    reply=c.post("/api/update/check",headers=H,json={"background":True})
+    assert reply.status_code==200
+    assert reply.json()=={"status":"check_failed","message":"GitHub недоступен"}
+    assert c.get("/api/update").json()["check"] is None
+    for body in ({},{"background":True,"force":True}):
+        assert c.post("/api/update/check",headers=H,json=body).status_code==502
+
+
 def test_private_background_check_never_reports_current(c,monkeypatch):
     monkeypatch.delenv("VACUUM_GITHUB_TOKEN",raising=False)
     monkeypatch.setattr(su,"opener",lambda:GitHub(private=True))

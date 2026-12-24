@@ -66,8 +66,9 @@ async def checked(req, force, background=False):
     try:
         info = await asyncio.to_thread(self_update.check, token())
     except self_update.UpdateError as exc:
-        if background and isinstance(exc,self_update.RepositoryUnavailable):
-            return {"status":"access_required","message":str(exc)}
+        if background:
+            status="access_required" if isinstance(exc,self_update.RepositoryUnavailable) else "check_failed"
+            return {"status":status,"message":str(exc)}
         raise HTTPException(502, str(exc)) from None
     st.update_check = (time.time(), info)
     return info
