@@ -17,6 +17,25 @@ with sync_playwright() as pw:
     page.goto(base+"/#control")
     forward=page.locator('[data-drive="forward"]')
     page.wait_for_selector('[data-drive="forward"]:enabled')
+    # Vary only telemetry in the rendered remote, then restore the live state.
+    checks=page.evaluate("""() => {
+        const original=current;
+        try{
+            return [{battery:19},{battery:20},{battery:null},{station:"washing"}].map(patch=>{
+                current={...original,state:{...original.state,...patch}};
+                remoteControl.update();
+                return [document.querySelector('[data-drive="forward"]').disabled,
+                        document.getElementById('drive-hint').textContent,
+                        document.getElementById('remote-stop').disabled];
+            });
+        }finally{current=original;remoteControl.update()}
+    }""")
+    assert checks[0][0] and "20%" in checks[0][1]
+    assert not checks[1][0] and "Отпустите" in checks[1][1]
+    assert checks[2][0] and "Нет данных о заряде" in checks[2][1]
+    assert checks[3][0] and "станция" in checks[3][1]
+    assert not any(row[2] for row in checks)
+    print("Remote hints: 19%, 20%, unknown battery, busy dock, Stop available",flush=True)
     page.evaluate('''() => {
         const original=window.fetch;
         window.arms=0;
