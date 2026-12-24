@@ -42,6 +42,7 @@ with sync_playwright() as pw:
             stop.press("Enter")
         else:
             page.locator("[data-bottom=control]").click()
+            page.wait_for_selector("#remote-stop:enabled")
             page.locator("#remote-stop").press("Enter")
         page.wait_for_selector("body[data-held-stop]")
         assert page.request.get(base+"/api/state").json()["state"]["status"]=="idle"

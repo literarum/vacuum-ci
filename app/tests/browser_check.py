@@ -261,6 +261,32 @@ with sync_playwright() as pw:
     assert page.locator("#mission-cards [aria-checked=true]").count()==1, "one task is chosen by default"
     wait_until(page, "document.querySelectorAll('#mission-preview-list li').length>2 && !document.querySelector('#mission-run').disabled")
     assert page.locator("#mission-summary").inner_text(), "the folded parameters are summarised in one line"
+    # Finish a real preview after a newer edit but before the debounce fires.
+    # The previous plan must never enable either launch action in this interval.
+    assert page.evaluate("""async () => {
+        const input=document.getElementById("mission-name"), original=input.value;
+        const edit=name=>{input.value=name;input.dispatchEvent(new Event("input",{bubbles:true}))};
+        const fetchReal=window.fetch;
+        const checked=new Promise(resolve=>{
+            window.fetch=async (...args)=>{
+                const response=await fetchReal(...args);
+                if(args[0]==="/api/missions/preview"){
+                    window.fetch=fetchReal;
+                    edit(original);
+                    const json=response.json.bind(response);
+                    response.json=async ()=>{
+                        const data=await json();
+                        setTimeout(()=>resolve(["mission-create","mission-run"].every(id=>document.getElementById(id).disabled)),0);
+                        return data;
+                    };
+                }
+                return response;
+            };
+        });
+        edit("Проверка плана");
+        return Promise.race([checked,new Promise(resolve=>setTimeout(()=>resolve(false),10000))]);
+    }"""), "Stale mission preview enabled launch"
+    wait_until(page, "!document.querySelector('#mission-run').disabled")
     unfold(page.locator(".mission-words"))
     page.locator("#mission-text").fill("Просканировать комнату и тщательно убрать в три прохода вдоль стен")
     page.locator("#mission-suggest").click()
