@@ -2,8 +2,8 @@
 (() => {
  const buttons=[...document.querySelectorAll("[data-drive]")];
  // Physical key codes, not characters: WASD must work in the Russian layout (ЦФЫВ) too.
- // v0.47: W/S drive, A/D turn on the spot, Q/E arc — as the pad shows them.
- const keys={ArrowUp:"forward",ArrowDown:"backward",ArrowLeft:"left",ArrowRight:"right",KeyW:"forward",KeyS:"backward",KeyA:"left",KeyD:"right",KeyQ:"forward_left",KeyE:"forward_right"};
+ // v0.47: W/S drive, A/D turn on the spot, Q/E forward arcs, Z/C reverse arcs.
+ const keys={ArrowUp:"forward",ArrowDown:"backward",ArrowLeft:"left",ArrowRight:"right",KeyW:"forward",KeyS:"backward",KeyA:"left",KeyD:"right",KeyQ:"forward_left",KeyE:"forward_right",KeyZ:"backward_left",KeyC:"backward_right"};
  let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=null,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
  let releaseState="",arming=null,motion=null;
  function releaseFeedback(state){
@@ -118,7 +118,7 @@
    if(hint.textContent!==text)hint.textContent=text;
    const ready=!reason;
    // A held control stays enabled until the release event; other tabs cannot take ownership.
-   // ECOVACS manual control has no diagonal moves (only forward, backward and turning in place), so a real robot hides them.
+   // The adapter alternates straight moves and turns for arcs on ECOVACS.
    buttons.forEach(b=>{b.disabled=!active&&!ready;b.setAttribute("aria-pressed",String(active===b.dataset.drive))});
    $("drive-release").disabled=!active&&!lease;
    $("remote-stop").disabled=!!blockedReason("stop",true);
@@ -151,8 +151,11 @@
      if(gen===generation)display(d);
    }catch(e){notify(e.message,true)}
  }
+ function driveOpen(){
+   return page==="control"&&!$("ctl-drive").hidden&&!document.hidden&&!document.querySelector("dialog[open]");
+ }
  async function begin(direction,owner){
-   if(releaseState||active||!available||page!=="control"||document.hidden||$("login").open)return;
+   if(releaseState||active||!available||!driveOpen())return;
    if(!buttons.find(b=>b.dataset.drive===direction)||buttons.find(b=>b.dataset.drive===direction).disabled)return;
    active=direction;source=owner;const gen=++generation;updateControls();
    const arm=()=>{arming=api("/api/drive/arm","POST",{});return arming};
@@ -164,7 +167,8 @@
      arming=null;
      lease=armed.lease;seq=0;
      const pulse=async()=>{
-       if(gen!==generation||!active||!lease||document.hidden)return;
+       if(gen!==generation||!active||!lease)return;
+       if(!driveOpen()){halt();return}
        try{
          motion=new AbortController();
          const d=await api("/api/drive/pulse","POST",{lease,seq:++seq,direction:active,speed:Number($("drive-speed").value),duration_ms:350},motion.signal);
@@ -181,11 +185,15 @@
    b.addEventListener("keydown",e=>{if([" ","Enter"].includes(e.key)&&!e.repeat){e.preventDefault();begin(b.dataset.drive,`key:${e.code}`)}});
  }
  document.addEventListener("keydown",e=>{
-   if(page!=="control"||$("ctl-drive").hidden||e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.matches("input,textarea,select,[contenteditable=true]")||$("login").open)return;
+   if(!driveOpen()||e.defaultPrevented||e.repeat)return;
    if(e.key==="Escape"){stopAndRefresh();return}
+   if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing||e.target.isContentEditable||
+      e.target.closest?.("input,textarea,select,[role=tablist],[role=slider]"))return;
    if(!$("drive-keyboard").checked)return;
    const d=keys[e.code];if(d){e.preventDefault();begin(d,`key:${e.code}`)}
  });
+ // A dialog takes over input even if it closes before the next pulse.
+ document.addEventListener("focusin",e=>{if(active&&e.target.closest?.("dialog[open]"))halt()});
  document.addEventListener("keyup",e=>{if(source===`key:${e.code}`){e.preventDefault();stopAndRefresh()}});
  for(const name of ["blur","pagehide"])window.addEventListener(name,()=>{gamepadBlocked=true;halt()});
  document.addEventListener("visibilitychange",()=>{if(document.hidden){gamepadBlocked=true;halt()}});
@@ -194,7 +202,15 @@
  $("drive-speed").addEventListener("input",()=>setText("drive-speed-value",$("drive-speed").value+"%"));
  // The dedicated remote Stop remains available even if telemetry still says idle.
  $("remote-stop").addEventListener("click",()=>send("stop",{},true));
+ // A direct link to the remote opens before the initial state request.
+ // Wait for capabilities so mode and water are shown in exactly one tab.
+ let waitingForCapabilities=false;
+ document.addEventListener("vacuum:state",()=>{
+   if(waitingForCapabilities&&page==="control"&&current.provider)extras();
+ });
  async function extras(){
+   waitingForCapabilities=!current.provider;
+   if(waitingForCapabilities)return;
    // v0.37: «Настройки уборки» — one row per setting (name and hint left, control right), applied
    // as soon as it is changed, like system settings. Rows that cannot work say why.
    const gen=++loadGeneration, dest=$("extra-controls");$("extra-refresh").disabled=true;
@@ -247,14 +263,14 @@
  $("drive-gamepad").addEventListener("change",()=>{gamepadBlocked=true;if(source==="gamepad")stopAndRefresh();setText("drive-gamepad-state",$("drive-gamepad").checked?"Отпустите LB для активации":"Выключен")});
  // Standard mapping only. A lost controller/held stick after focus change cannot re-arm.
  setInterval(()=>{
-   if(!$("drive-gamepad").checked||page!=="control"||document.hidden||!document.hasFocus()||$("login").open||!available){if(source==="gamepad")halt();gamepadBlocked=true;return}
+   if(!$("drive-gamepad").checked||!driveOpen()||!document.hasFocus()||!available){if(source==="gamepad")halt();gamepadBlocked=true;return}
    const pads=navigator.getGamepads?.()||[],g=[...pads].find(x=>x?.connected&&x.mapping==="standard");
    if(!g){setText("drive-gamepad-state","Нет стандартного геймпада");if(source==="gamepad")halt();gamepadBlocked=true;return}
    const held=!!g.buttons[4]?.pressed,x=g.axes[0]||0,y=g.axes[1]||0;
    if(!held){gamepadBlocked=false;if(source==="gamepad")stopAndRefresh();setText("drive-gamepad-state","Готов · удерживайте LB");return}
    if(gamepadBlocked)return;
    const h=x>.35?"right":x<-.35?"left":"",v=y>.35?"backward":y<-.35?"forward":"";
-   const d=v==="forward"&&h?"forward_"+h:v||h;           // stick up and to a side: an arc; down: straight back
+   const d=v&&h?v+"_"+h:v||h;
    if(!d){if(source==="gamepad")stopAndRefresh();return}
    if(source==="gamepad"&&active!==d){gamepadBlocked=true;stopAndRefresh();setText("drive-gamepad-state","Отпустите LB для смены направления");return}
    if(!active)begin(d,"gamepad");

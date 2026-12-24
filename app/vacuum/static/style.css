@@ -2287,11 +2287,10 @@ button+.muted,button+p.fine-print,.mx-go+p{margin-top:10px}
 #control .remote-pad .pad-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;aspect-ratio:auto;min-height:84px;padding:8px 4px;border-radius:16px;color:var(--text);font-size:12px;font-weight:600;line-height:1.15;text-align:center}
 #control .remote-pad .pad-btn .pad-label{max-width:100%}
 #control .remote-pad .pad-btn kbd{position:absolute;top:6px;right:8px;font:600 10px/1 ui-monospace,monospace;color:var(--muted);background:none;border:0;padding:0}
-#control .remote-pad .pad-arc{color:var(--muted)}
+#control .remote-pad .pad-arc{color:var(--muted);padding-top:14px}
 #control .remote-pad .pad-stop{color:var(--danger)}
 #control .remote-pad .pad-btn[aria-pressed=true],#control .remote-pad .pad-btn[aria-pressed=true] kbd{color:#fff}
 #control .remote-pad .pad-btn:disabled{opacity:.45}
-#control .remote-pad .pad-gap{display:block}
 #control .drive-options{display:grid;gap:10px;margin:6px 0 12px}
 #control .drive-speed label{display:flex;justify-content:space-between}
 #control .drive-more summary{cursor:pointer;color:var(--muted);font-size:13px}

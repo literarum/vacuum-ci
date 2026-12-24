@@ -43,6 +43,8 @@ with sync_playwright() as pw:
         else:
             page.locator("[data-bottom=control]").click()
             page.wait_for_selector("#remote-stop:enabled")
+            # Stop is available before the drive capability read completes.
+            page.wait_for_selector("#drive-state:has-text('Только в симуляторе')")
             assert page.is_disabled('[data-drive="forward"]')
             assert "Робот занят" in page.inner_text("#drive-hint")
             page.locator("#remote-stop").press("Enter")

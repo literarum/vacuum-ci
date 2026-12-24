@@ -114,7 +114,13 @@ def test_overlay_matches_room_polygons_by_order(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------ v0.47: the Pult on a real robot
-def test_arc_on_a_real_robot_alternates_driving_and_turning(tmp_path):
+@pytest.mark.parametrize("direction,travel,turn",[
+    ("forward_left","forward","SpinLeft"),
+    ("forward_right","forward","SpinRight"),
+    ("backward_left","backward","SpinLeft"),
+    ("backward_right","backward","SpinRight"),
+])
+def test_arc_on_a_real_robot_alternates_driving_and_turning(tmp_path,direction,travel,turn):
     import sys; sys.path.insert(0, str(pathlib.Path(__file__).parent))
     from test_drive_cloud import CloudRobot
     from vacuum.app import Store, Engine
@@ -124,13 +130,14 @@ def test_arc_on_a_real_robot_alternates_driving_and_turning(tmp_path):
     async def go():
         e.caps = await robot.capabilities(); await e.refresh(force=True)
         lease = (await e.drive.arm())["lease"]
-        for seq in range(1, 16):                       # 3 s holding «вперёд-влево», a pulse every 0.2 s
-            await e.drive.pulse(Pulse(lease=lease, seq=seq, direction="forward_left", speed=50, duration_ms=350)); t[0] += 0.2
+        for seq in range(1, 16):                       # 3 s holding an arc, a pulse every 0.2 s
+            await e.drive.pulse(Pulse(lease=lease, seq=seq, direction=direction, speed=50, duration_ms=350)); t[0] += 0.2
         return robot.moves
     moves = asyncio.run(go())
-    assert moves[0] == "forward" and "SpinLeft" in moves
-    i = moves.index("SpinLeft"); assert moves[i - 1] == "stop"        # stopped before turning
-    assert moves.count("forward") >= 2 and ARC_DRIVE > 1
+    assert moves[0] == travel and turn in moves
+    i = moves.index(turn); assert moves[i - 1] == "stop"        # stopped before turning
+    assert moves.count(travel) >= 2 and ARC_DRIVE > 1
+    assert set(moves)=={travel,turn,"stop"}
 
 
 # ------------------------------------------------------------------ v0.47: mop rinsing every 1–60 minutes
