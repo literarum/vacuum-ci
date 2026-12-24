@@ -25,7 +25,7 @@ class Simulator:
         from .drive import SimMotion
         from .controls import SimControls
         self.clock=time.monotonic; self.motion=SimMotion(); self.controls=SimControls(self)
-        self.started=None; self.last=time.monotonic(); self.target=86; self.trace=[]; self.selected=[]; self.job=None
+        self.started=None; self.last=time.monotonic(); self.target=86; self.trace=[]; self.selected=[]; self.job=None; self._last_job_ns=0
         self.path=[]; self.path_at=0
         # v0.41 «Уборка с места»: where a person put the robot, and what its firmware then does
         # (ECOVACS error table, deebot-client const.ERROR_CODES): None — on or near its map;
@@ -215,7 +215,10 @@ class Simulator:
             if self.away=="lost":
                 self.lost_starts+=1
                 if self.lost_starts>=2: self.temp_map=True; s["error"]="1062"      # «Unable to locate, starting new map»
-            self.job=str(time.time_ns()); s.update(status="cleaning",station="idle",area=0,seconds=0,completion=None)
+            # Workflow confirmation distinguishes successive passes by their job ID.
+            # Wall-clock readings may repeat or move backwards.
+            self._last_job_ns=max(time.time_ns(),self._last_job_ns+1)
+            self.job=str(self._last_job_ns); s.update(status="cleaning",station="idle",area=0,seconds=0,completion=None)
         elif action=="pause":
             if s["status"]!="cleaning": raise ProviderError("Not cleaning")
             s["status"]="paused"
