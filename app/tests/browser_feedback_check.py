@@ -37,6 +37,7 @@ with sync_playwright() as pw:
     page.screenshot(path=str(out/"unconfirmed.png"))
     page.locator("[data-bottom=control]").click()
     page.wait_for_selector("#drive-panel:visible")
+    page.wait_for_selector("#drive-state:has-text('Только в симуляторе')")
     assert page.is_disabled('[data-drive="forward"]'), "Manual drive available while cleaning start unresolved"
     assert "Запуск уборки не подтверждён" in page.inner_text("#drive-hint")
     assert page.is_enabled("#remote-stop") and stop.is_enabled()

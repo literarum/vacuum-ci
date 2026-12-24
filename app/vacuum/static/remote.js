@@ -4,7 +4,7 @@
  // Physical key codes, not characters: WASD must work in the Russian layout (ЦФЫВ) too.
  // v0.47: W/S drive, A/D turn on the spot, Q/E arc — as the pad shows them.
  const keys={ArrowUp:"forward",ArrowDown:"backward",ArrowLeft:"left",ArrowRight:"right",KeyW:"forward",KeyS:"backward",KeyA:"left",KeyD:"right",KeyQ:"forward_left",KeyE:"forward_right"};
- let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=false,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
+ let experimental=false,lastDriveError=null,active=null,generation=0,lease=null,seq=0,timer=null,source=null,available=null,loadGeneration=0,telemetrySignature="",gamepadBlocked=true;
  let releaseState="",arming=null,motion=null;
  function releaseFeedback(state){
    releaseState=state;
@@ -96,11 +96,12 @@
  }
  function driveReason(){
    const s=current.state;
-   if(!available)return "Ручное управление недоступно для этого подключения.";
    if(!current.online)return "Нет свежих данных от робота. Проверьте связь.";
    if(releaseState)return "Новое движение доступно после завершения сеанса.";
    if(current.drive_active)return "Уже идёт ручное управление. Завершите текущий сеанс.";
    if(current.start_pending)return "Запуск уборки не подтверждён. Дождитесь ответа робота. Если он поехал, нажмите «Стоп».";
+   if(available===null)return "Проверяем, доступно ли ручное управление…";
+   if(!available)return "Ручное управление недоступно для этого подключения.";
    if(current.workflow_active)return "Выполняется программа уборки. Дождитесь её завершения или остановите робота.";
    if(current.station_pending||!(s.station==="idle"||(experimental&&s.station==null)))return "Дождитесь, пока станция освободится.";
    if(!["idle","docked"].includes(s.status))return "Робот занят. Дождитесь завершения задачи или нажмите «Стоп».";
