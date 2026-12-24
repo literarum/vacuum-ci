@@ -105,7 +105,7 @@
   if(loading||!authenticated||page!=="dock")return;
   bindAt=0;
   loading=true;
-  try{const d=await api(path);if(page==="dock")render(d)}catch(e){notify(e.message,true)}finally{loading=false;update()}
+  try{const d=await api(path);if(page==="dock")render(d)}catch(e){notify(e.message,true)}finally{loading=false;if(page==="dock")updateControls()}
  }
  async function settings(){
   if(settingsLoading||!authenticated)return;settingsLoading=true;
@@ -150,5 +150,5 @@
    $("station-stats").replaceChildren(...(r.actions.length?r.actions.map(a=>{const tr=el("tr");const name=td(actions[a.action]||a.action);if(a.repeated_uncertain)name.append(el("small"," · проверьте станцию","station-issue"));tr.append(name,td(String(a.total)),td(String(a.ended)),td(String(a.uncertain+a.rejected)),td(a.median_seconds==null?"—":formatDuration(a.median_seconds)),td(date(a.last)));return tr}):[(()=>{const tr=el("tr"),c=el("td","Операций станции ещё не было.","muted");c.colSpan=6;tr.append(c);return tr})()]));
   }catch(e){$("station-stats").replaceChildren()}
  }
- window.stationCenter={update,load,open:async()=>{if(!authenticated)return;await Promise.all([load(),settings(),diagnostics(),stats()])}};
+ window.stationCenter={update,load,hasOperation:()=>!!data?.active,open:async()=>{if(!authenticated)return;await Promise.all([load(),settings(),diagnostics(),stats()])}};
 })();

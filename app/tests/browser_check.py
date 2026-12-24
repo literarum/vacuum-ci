@@ -55,6 +55,16 @@ with sync_playwright() as pw:
     page.locator("#dock").get_by_role("button",name="Промыть",exact=True).click()
     page.locator("#station-operation").get_by_text("Промывка · Наблюдается работа").wait_for()
     assert page.locator("#dock").get_by_role("button",name="Сушить",exact=True).is_disabled()
+    # The dock report can arrive before telemetry. A stale idle snapshot must
+    # never enable conflicting commands while the operation remains active.
+    assert page.evaluate("""() => {
+        const previous=current;
+        try{
+            current={...previous,station_pending:false,state:{...previous.state,status:"docked",station:"idle"}};
+            updateControls();
+            return document.querySelector('#dock [data-action="dry"]').disabled;
+        }finally{current=previous;updateControls()}
+    }"""), "Idle telemetry overrode an active dock operation"
     wait_until(page, "document.querySelector('#station-history').textContent.includes('Станция снова свободна')",timeout=20000)
     page.locator("nav a[href='#overview']").click()
     page.locator("#welcome-dismiss").click()
@@ -158,8 +168,15 @@ with sync_playwright() as pw:
     page.keyboard.up("w")
     wait_until(page, "!document.querySelector('#drive-state').textContent.includes('Ручной сеанс')")
     # Russian keyboard layout: physical W produces "ц" but the same code KeyW.
-    wait_until(page, "!document.querySelector('[data-drive=forward]').disabled")
-    page.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ц',code:'KeyW',bubbles:true}))")
+    # Check readiness and press in the same event turn. A live state event
+    # between separate Playwright calls can disable the button again.
+    with page.expect_response(lambda r:r.url.endswith("/api/drive/arm")) as armed:
+        wait_until(page, """() => {
+            if(document.querySelector('[data-drive=forward]').disabled)return false;
+            document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ц',code:'KeyW',bubbles:true}));
+            return true;
+        }""")
+    assert armed.value.ok
     wait_until(page, "document.querySelector('#drive-state').textContent.includes('Ручной сеанс')")
     page.evaluate("document.body.dispatchEvent(new KeyboardEvent('keyup',{key:'ц',code:'KeyW',bubbles:true}))")
     wait_until(page, "!document.querySelector('#drive-state').textContent.includes('Ручной сеанс')")

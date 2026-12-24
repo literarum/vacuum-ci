@@ -145,7 +145,11 @@
    const released=halt(),gen=generation;
    await released;
    if(gen!==generation)return;
-   try{const d=await api("/api/drive");if(gen===generation)display(d);await refresh()}catch(e){notify(e.message,true)}
+   try{
+     const d=await api("/api/drive");
+     await refresh();
+     if(gen===generation)display(d);
+   }catch(e){notify(e.message,true)}
  }
  async function begin(direction,owner){
    if(releaseState||active||!available||page!=="control"||document.hidden||$("login").open)return;
