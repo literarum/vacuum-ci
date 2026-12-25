@@ -546,6 +546,7 @@ function noteNextSchedule(rows){
  window.experience?.update?.();
 }
 async function loadSchedules(){
+ if(familyDevice())return;
  api("/api/quiet-hours").then(q=>{const n=$("schedule-quiet");n.hidden=!q.enabled;if(q.enabled)n.textContent="Тихие часы "+q.windows.map(w=>w.start+"–"+w.end+(w.weekdays.length<7?" ("+w.weekdays.map(d=>["Пн","Вт","Ср","Чт","Пт","Сб","Вс"][d]).join(", ")+")":"")).join("; ")+": запуски в это время "+(q.defer?"переносятся на окончание тихих часов":"пропускаются")+". Изменить — в разделе «Настройки»."}).catch(()=>{});
  const rows=await api("/api/schedules"), names=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
  noteNextSchedule(rows);
@@ -560,8 +561,11 @@ async function loadSchedules(){
 }
 async function loadPresets(){const rows=await api("/api/presets");rowsOrEmpty("presets",rows.map(r=>{const p=JSON.parse(r.data),act=p.rooms.length?"rooms":"start",b=el("button","Запустить");b.dataset.presetRun=act;b.disabled=!can(act);b.addEventListener("click",()=>send(act,{...(p.rooms.length?{rooms:p.rooms,revision:p.revision}:{}),...(p.mode==null?{}:{mode:p.mode})}));const wrap=el("div");wrap.append(b,delButton("/api/presets/"+r.id,loadPresets,r.name));return item(r.name,(p.rooms.length?p.rooms.map(roomName).join(", "):"Весь дом")+" · "+(p.mode==null?"текущий режим":I18N.modes[p.mode]),wrap)}),"Пока пусто — сохраните выбор комнат.")}
 async function loadNotes(){const rows=await api("/api/maintenance");rowsOrEmpty("notes",rows.map(r=>item(r.text,date(r.at),delButton("/api/maintenance/"+r.id,loadNotes,r.text))),"Записей пока нет — отметьте замену выше.")}
+// v0.56: a device signed in «только для уборки» (roles.py). The server refuses the rest; here it is not shown.
+const familyDevice=()=>window.vacuumAuth?.role==="home";
 const subtitles={overview:"Карта, выбор комнат и текущая уборка",recipes:"Готовые уборки: комнаты, порядок и настройки",plans:"Уборка сама: по времени, когда никого нет дома или давно не убирали",robot:"Проверка возможностей и настройки самого робота",map:"Выбор комнат и уборка по карте робота",control:"Ручное движение, уборка, мытьё и настройки робота — по вкладкам",dock:"Станция OMNI: обслуживание, датчики и уход",missions:"Сложные задания, которые робот выполняет сам: пересканирование, несколько проходов, уборка с проверкой",composer:"Своя очерёдность: например, сначала кухня пылесосом, затем ванная с мытьём",studio:"Любимые уборки в одно нажатие и команды словами",automation:"Запуск по условию: «в 9:00, если робот на станции и заряд выше 50%»",schedule:"Регулярная уборка всего дома в выбранные дни и время",mapstudio:"Пересканирование квартиры, точный план, мебель, покрытие и маршруты",analytics:"Заряд и активность робота по дням",history:"Журнал команд и событий",maintenance:"Записи о замене расходников и уходе",diagnostics:"Проверка связи с роботом по шагам и что делать, если она пропала",settings:"Интерфейс, подключение, резервные копии"};
 async function navigate(){const previous=page;const hash=location.hash.slice(1);page=/^[a-z]+$/.test(hash)&&document.getElementById(hash)?.classList.contains("page")?hash:"overview";
+ if(familyDevice()&&!["overview","recipes"].includes(page))page="overview";
  if(!document.getElementById(page)?.classList.contains("page"))page="overview";
  document.querySelectorAll(".page").forEach(p=>p.hidden=p.id!==page);document.querySelectorAll("#nav a").forEach(a=>{if(a.hash==="#"+page){a.setAttribute("aria-current","page");setText("page-title",a.querySelector("span").textContent);setText("page-subtitle",subtitles[page]||"")}else a.removeAttribute("aria-current")});
  {const h=new Date().getHours(),g=$("greeting");g.hidden=page!=="overview";g.textContent=h<5?"Доброй ночи":h<12?"Доброе утро":h<18?"Добрый день":"Добрый вечер"}$("sidebar").classList.remove("open");$("menu-toggle").setAttribute("aria-expanded","false");
@@ -572,7 +576,7 @@ async function navigate(){const previous=page;const hash=location.hash.slice(1);
  if(previous!==page){commandGeneration++;$("page-title").setAttribute("tabindex","-1");$("page-title").focus({preventScroll:true});if(noticePage&&noticePage!==page){$("notice").textContent="";$("notice").classList.remove("error");noticePage=""}}
  window.experience?.navigate();
  if(!authenticated)return;
- try{if(page==="automation"){await window.workspaceCenter?.open();await window.advancedCenter?.open()}if(page==="settings")await window.systemCenter?.open();if(page==="control")await window.remoteControl?.open();if(page==="dock")await window.stationCenter?.open();if(page==="missions"){if(!mapData.rooms?.length){try{await loadMap()}catch{}}await window.missionStudio?.open();window.coverageView?.open()}if(page==="map")await loadMap();if(page==="mapstudio"&&window.mapStudio)await window.mapStudio.open();if(page==="schedule")await loadSchedules();if(page==="studio"){await loadMap();await loadPresets()}if(page==="maintenance"){await loadNotes();await loadConsumables()}if(page==="composer"){await loadMap();renderWorkflowSteps();await loadWorkflows();await loadWorkflowRuns()}if(page==="overview"){await loadMap();api("/api/schedules").then(noteNextSchedule).catch(()=>{})}if(page==="analytics")loadInsights();if(page==="diagnostics")window.connectionCheck?.history();if(["overview","analytics","history"].includes(page)){if(page==="history"&&!mapData.rooms?.length){try{await loadMap()}catch{}historyFingerprint=""}await loadHistory()}}catch(e){notify(e.message,true)}
+ try{if(page==="automation"){await window.workspaceCenter?.open();await window.advancedCenter?.open()}if(page==="settings")await window.systemCenter?.open();if(page==="control")await window.remoteControl?.open();if(page==="dock")await window.stationCenter?.open();if(page==="missions"){if(!mapData.rooms?.length){try{await loadMap()}catch{}}await window.missionStudio?.open();window.coverageView?.open()}if(page==="map")await loadMap();if(page==="mapstudio"&&window.mapStudio)await window.mapStudio.open();if(page==="schedule")await loadSchedules();if(page==="studio"){await loadMap();await loadPresets()}if(page==="maintenance"){await loadNotes();await loadConsumables()}if(page==="composer"){await loadMap();renderWorkflowSteps();await loadWorkflows();await loadWorkflowRuns()}if(page==="overview"){await loadMap();if(!familyDevice())api("/api/schedules").then(noteNextSchedule).catch(()=>{})}if(page==="analytics")loadInsights();if(page==="diagnostics")window.connectionCheck?.history();if(["overview","analytics","history"].includes(page)){if(page==="history"&&!mapData.rooms?.length){try{await loadMap()}catch{}historyFingerprint=""}await loadHistory()}}catch(e){notify(e.message,true)}
 }
 function bindForm(id,fn){$(id).addEventListener("submit",async e=>{e.preventDefault();const submit=e.currentTarget.querySelector("button[type=submit],button:not([type])");submit.disabled=true;try{await fn(e);notify("Сохранено")}catch(err){notify(err.message,true)}finally{submit.disabled=false}})}
 document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.action)));
@@ -633,6 +637,7 @@ $("login").addEventListener("cancel",e=>e.preventDefault());$("login-form").addE
  if(pairing&&!password&&code.length!==6){setText("login-error","Введите 6 цифр кода с экрана компьютера.");$("pair-code").focus();return}
  if(!pairing&&!password){setText("login-error","Введите пароль.");$("token").focus();return}
  try{if(pairing&&code.length===6)await api("/api/pair","POST",{code});else await api("/api/login","POST",{token:password});
+  window.vacuumAuth=await api("/api/auth");configureLogin(window.vacuumAuth);
   $("token").value="";$("pair-code").value="";setText("login-error","");$("login").close();authenticated=true;await refresh();await navigate()}catch(err){setText("login-error",err.message)}});
 $("pair-code").addEventListener("input",()=>{const d=$("pair-code").value.replace(/\D/g,"").slice(0,6);$("pair-code").value=d.length>3?d.slice(0,3)+" "+d.slice(3):d;if(d.length===6&&!$("token").value)$("login-form").requestSubmit()});
 // Another device signs in with the code from the computer (v0.34); the password stays an option.
@@ -642,8 +647,9 @@ function configureLogin(auth){
  $("login-intro").textContent=pairing?"Или войдите паролем Vacuum.":"Введите локальный пароль, заданный при настройке приложения.";
  // «Завершить работу и выйти» exists only on the computer where Vacuum runs.
  document.documentElement.classList.toggle("remote-session",!!(auth.remote||auth.pairing));
+ document.documentElement.classList.toggle("family-device",auth.role==="home");$("family-logout").hidden=auth.role!=="home";
 }
-$("logout").addEventListener("click",async()=>{window.remoteControl?.leave();try{await api("/api/logout","POST");location.reload()}catch(e){notify(e.message,true)}});
+for(const id of ["logout","family-logout"])$(id).addEventListener("click",async()=>{window.remoteControl?.leave();try{await api("/api/logout","POST");location.reload()}catch(e){notify(e.message,true)}});
 window.addEventListener("hashchange",navigate);window.addEventListener("hashchange",updateQuickbar);updateControls();
 for(const b of document.querySelectorAll("[data-days]"))b.addEventListener("click",()=>{const days=b.dataset.days.split(",");for(const c of b.closest("fieldset").querySelectorAll("input[type=checkbox]"))c.checked=days.includes(c.value)});
 $("events-more").addEventListener("click",()=>{$("event-history").dataset.all="1";historyFingerprint="";loadHistory().catch(e=>notify(e.message,true))});

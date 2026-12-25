@@ -106,7 +106,7 @@
  });
  $("plans-import-go").addEventListener("click",async()=>{try{const r=await api("/api/plans/import","POST",{});notify("Перенесено расписаний: "+r.imported+". Старые выключены, но не удалены.");await load()}catch(e){notify(e.message,true)}});
  async function load(){
-  if(!authenticated)return;
+  if(!authenticated||familyDevice())return;
   try{[data,senses]=await Promise.all([api("/api/plans"),api("/api/senses")]);
    const next=data.week.find(w=>!w.blocked&&!/^Не запустится/.test(w.note||""));
    window.nextScheduled=next?{text:new Date(next.utc).toLocaleString("ru-RU",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),name:next.name}:null;window.experience?.update?.();

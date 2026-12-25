@@ -44,6 +44,10 @@ def new_session(state,req,seconds):
     _info(state)[sid]={"created":now,"seen":now,"address":client_ip(req)[:64],"agent":(req.headers.get("user-agent") or "")[:160]}
     return sid
 
+def role(state,sid):
+    """What this session may do (roles.py); everything, unless the owner gave it less."""
+    return _info(state).get(sid,{}).get("role","full")
+
 def touch(state,sid):
     i=_info(state).get(sid)
     if i and time.time()-i["seen"]>30: i["seen"]=time.time()
@@ -83,7 +87,7 @@ async def list_sessions(req:Request):
         if exp<now: continue
         i=_info(st).get(sid,{})
         rows.append({"id":public_id(sid),"current":sid==mine,"created":i.get("created"),"seen":i.get("seen"),
-                     "address":i.get("address"),"browser":browser(i.get("agent")),"expires":exp})
+                     "address":i.get("address"),"browser":browser(i.get("agent")),"role":i.get("role","full"),"expires":exp})
     rows.sort(key=lambda r:(not r["current"],-(r["seen"] or 0)))
     # Devices signed in with the code of «На телефоне» (v0.34) count even without a password.
     network=any(_info(st).get(sid,{}).get("lan") for sid,exp in st.sessions.items() if exp>=now)

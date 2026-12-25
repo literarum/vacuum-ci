@@ -150,8 +150,8 @@
    if(r.last_run)d.append(el("small","Последний запуск "+date(r.last_run.created_at)+": "+({completed:"закончена",failed:"остановлена",cancelled:"отменена",interrupted:"прервана",queued:"идёт",waiting:"идёт"}[r.last_run.status]||r.last_run.status)));
    for(const p of r.problems||[])d.append(el("p",p,"station-issue"));
    const a=el("div",undefined,"actions"),go=btn("Запустить",()=>launch("/api/recipes/"+r.id+"/start",{},r.name),"tonal","play");go.dataset.recipeStart=r.id;go.disabled=!!r.problems?.length;
-   a.append(go,btn("Запланировать",()=>window.plans?.edit(null,{recipe:r.id,name:r.name}),"","schedule"));
-   if(!r.builtin){const more=el("details",undefined,"recipe-more");more.append(el("summary","Ещё"));const m=el("div",undefined,"actions");
+   a.append(go);if(!familyDevice())a.append(btn("Запланировать",()=>window.plans?.edit(null,{recipe:r.id,name:r.name}),"","schedule"));
+   if(!r.builtin&&!familyDevice()){const more=el("details",undefined,"recipe-more");more.append(el("summary","Ещё"));const m=el("div",undefined,"actions");
     m.append(btn("Копия",()=>edit({...r,name:(r.name+" — копия").slice(0,80)},null)),btn("Удалить",async()=>{if(!await ask("Удалить уборку «"+r.name+"»? Вернуть не получится."))return;try{await api("/api/recipes/"+r.id,"DELETE");await load()}catch(e){notify(e.message,true)}},"danger"));more.append(m);a.append(btn("Изменить",()=>edit(r,r.id)),more)}
    n.append(d,a);return n;
   }));

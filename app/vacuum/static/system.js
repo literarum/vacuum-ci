@@ -24,7 +24,7 @@ function draw(){
 function mark(scroll=false){[...results.querySelectorAll("button")].forEach((b,i)=>b.classList.toggle("palette-selected",i===index));if(scroll)results.querySelector(".palette-selected")?.scrollIntoView({block:"nearest"})}
 function go(i){const e=filtered[i];if(!e)return;dialog.close();if(e.tab)window.settingsTab?.(e.tab,false);location.hash=e.hash}
 function open(){
- if($("login").open||dialog.open||document.querySelector("dialog[open]")||window.remoteControl?.isActive()||current.drive_active)return;
+ if(familyDevice()||$("login").open||dialog.open||document.querySelector("dialog[open]")||window.remoteControl?.isActive()||current.drive_active)return;
  previousFocus=document.activeElement;query.value="";index=0;draw();dialog.showModal();query.focus()
 }
 $("palette-open").addEventListener("click",open);
@@ -130,7 +130,7 @@ async function loadSessions(){
  const list=$("sessions-list");
  try{const d=await api("/api/sessions");const shown=d.password||d.network;$("sessions-box").hidden=!shown;if(!shown)return;
   list.replaceChildren(...d.sessions.map(x=>{const li=el("li"),info=el("div");
-   info.append(el("strong",x.browser+(x.current?" · этот браузер":"")),el("small",(x.address||"адрес неизвестен")+" · вход "+(x.created?new Date(x.created*1000).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—")+" · активность "+(x.seen?new Date(x.seen*1000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"—"),"muted"));
+   info.append(el("strong",x.browser+(x.current?" · этот браузер":"")+(x.role==="home"?" · только уборка":"")),el("small",(x.address||"адрес неизвестен")+" · вход "+(x.created?new Date(x.created*1000).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—")+" · активность "+(x.seen?new Date(x.seen*1000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"—"),"muted"));
    const b=el("button",x.current?"Выйти":"Завершить");b.type="button";b.setAttribute("aria-label",(x.current?"Выйти в этом браузере":"Завершить сеанс "+x.browser));
    b.addEventListener("click",async()=>{b.disabled=true;try{const r=await api("/api/sessions/revoke","POST",{id:x.id});if(r.current_ended){location.reload();return}$("sessions-status").textContent="Сеанс завершён.";await loadSessions()}catch(e){$("sessions-status").textContent=e.message;b.disabled=false}});
    li.append(info,b);return li}));

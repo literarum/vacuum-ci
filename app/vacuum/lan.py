@@ -15,6 +15,7 @@ Safety
 - Plain http inside the home network (like a router's page); devices and sessions are listed in
   «Где выполнен вход», where any of them can be signed out."""
 import asyncio, contextlib, hmac, ipaddress, logging, os, secrets, socket, sys, time
+from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -61,7 +62,7 @@ def host_ok(host):
 class Lan:
     def __init__(self):
         self.server=None; self.task=None; self.port=None; self.error=None
-        self.code=None; self.code_until=0; self.tries=0
+        self.code=None; self.code_until=0; self.tries=0; self.role="full"
 
     # ---- listener --------------------------------------------------------------------------
     def bind(self):
@@ -126,7 +127,7 @@ class Lan:
         return False
 
     def view(self):
-        out={"enabled":enabled(),"running":self.running,"port":self.port,"error":self.error,"hostname":socket.gethostname(),"platform":sys.platform}
+        out={"enabled":enabled(),"running":self.running,"port":self.port,"error":self.error,"hostname":socket.gethostname(),"platform":sys.platform,"role":self.role}
         if enabled() and self.running:
             code=self.current_code(); urls=[f"http://{a}:{self.port}/" for a in addresses()]
             out.update({"urls":urls,"code":code,"code_until":self.code_until})
@@ -158,7 +159,7 @@ async def lan_toggle(body:Toggle,req:Request):
     l=lan(req.app)
     save({"VACUUM_LAN":"1" if body.enabled else "0"})
     if body.enabled:
-        ok=await l.start(req.app); l.new_code()
+        ok=await l.start(req.app); l.role="full"; l.new_code()
         req.app.state.engine.db.event("login",{"result":"Вход с других устройств включён" if ok else "Вход с других устройств не включился"})
     else:
         await l.stop(); l.code=None
@@ -168,11 +169,16 @@ async def lan_toggle(body:Toggle,req:Request):
         req.app.state.engine.db.event("login",{"result":"Вход с других устройств выключен"})
     return l.view()
 
+class CodeBody(BaseModel):
+    role:Literal["full","home"]|None=None
+
 @router.post("/code")
-async def lan_code(req:Request):
+async def lan_code(req:Request,body:CodeBody|None=None):
+    """A new code; with a role it also decides what the devices that use it may do (roles.py)."""
     local_only(req)
     l=lan(req.app)
     if not enabled(): raise HTTPException(409,"Turn on access from other devices first")
+    if body and body.role: l.role=body.role
     l.new_code(); return l.view()
 
 class PairBody(BaseModel):
@@ -190,7 +196,7 @@ async def pair(body:PairBody,req:Request):
         raise HTTPException(401,"Wrong or expired code")
     st.lockout.ok(ip)
     from .app import SESSION_SECONDS_LAN
-    sid=security.new_session(st,req,SESSION_SECONDS_LAN); security._info(st)[sid]["lan"]=True
+    sid=security.new_session(st,req,SESSION_SECONDS_LAN); security._info(st)[sid].update(lan=True,role=lan(req.app).role)
     st.engine.db.event("login",{"result":"Вход с другого устройства по коду","address":ip[:64]})
     r=JSONResponse({"ok":True})
     r.set_cookie("vacuum_session",sid,max_age=SESSION_SECONDS_LAN,httponly=True,samesite="strict",secure=req.url.scheme=="https")

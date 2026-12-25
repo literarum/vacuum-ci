@@ -38,7 +38,7 @@
     s.addEventListener("click",()=>{const on=!soundOn();localStorage.setItem("vacuum-alert-sound",on?"on":"off");if(on)beep();render()});
     actions.append(s);
    }
-   if(a.key==="map:changed"||a.key==="here:failed"){const ok=el("button","Понятно");ok.type="button";ok.title=a.key==="here:failed"?"Убрать оповещение: причина понятна":"Убрать оповещение: изменения карты проверены";
+   if(!familyDevice()&&(a.key==="map:changed"||a.key==="here:failed")){const ok=el("button","Понятно");ok.type="button";ok.title=a.key==="here:failed"?"Убрать оповещение: причина понятна":"Убрать оповещение: изменения карты проверены";
     ok.addEventListener("click",async()=>{try{const r=await api("/api/alerts/ack","POST",{key:a.key});current.alerts=r.alerts;render()}catch(e){notify(e.message,true)}});actions.append(ok)}
    if(a.key==="guard:ask"){
     // v0.42 «Переговоры»: the robot asks; the answer goes straight to it (guard.py).

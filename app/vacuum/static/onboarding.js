@@ -169,7 +169,7 @@ const tasks=[
 ];
 let probeAt=0, probing=false, sig="";
 async function probe(){
- if(probing||Date.now()-probeAt<20000||!authenticated)return;probing=true;probeAt=Date.now();
+ if(probing||Date.now()-probeAt<20000||!authenticated||familyDevice())return;probing=true;probeAt=Date.now();
  try{const [plans,schedules,rules]=await Promise.all([api("/api/map-studio/plans"),api("/api/schedules"),api("/api/automation/rules")]);
   if(plans.length)st.plan=true;if(schedules.length||rules.rules.length)st.auto=true;save();render()}catch{}finally{probing=false}
 }

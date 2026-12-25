@@ -35,7 +35,7 @@
    $("devices-url").textContent=data.urls[0];
    $("devices-more").hidden=data.urls.length<2;
    $("devices-more").textContent=data.urls.length>1?"Другие адреса этого компьютера: "+data.urls.slice(1).join(", "):"";
-   $("devices-code").textContent=spaced(data.code);
+   $("devices-code").textContent=spaced(data.code);$("devices-role").value=data.role;
    $("devices-left").textContent=left();
    if(data.qr)drawQr(data.qr);
   }
@@ -63,7 +63,9 @@
  }
  window.vacuumDevices={open(from){opener=from||document.activeElement;if(!dialog.open)dialog.showModal();$("devices-title").focus();ticks=0;load()}};
  $("devices-enabled").addEventListener("change",toggle);
- $("devices-new-code").addEventListener("click",async()=>{try{data=await api("/api/lan/code","POST",{});render()}catch(e){notify(e.message,true)}});
+ // The choice belongs to the code: another choice is another code, the devices already in keep theirs.
+ $("devices-role").addEventListener("change",async()=>{try{data=await api("/api/lan/code","POST",{role:$("devices-role").value});render()}catch(e){$("devices-role").value=data?.role||"full";notify(e.message,true)}});
+ $("devices-new-code").addEventListener("click",async()=>{try{data=await api("/api/lan/code","POST",{role:$("devices-role").value});render()}catch(e){notify(e.message,true)}});
  $("devices-copy").addEventListener("click",async()=>{const t=$("devices-url").textContent;
   try{await navigator.clipboard.writeText(t);notify("Адрес скопирован")}catch{const r=document.createRange();r.selectNodeContents($("devices-url"));getSelection().removeAllRanges();getSelection().addRange(r)}});
  for(const id of ["devices-close","devices-done"])$(id).addEventListener("click",()=>dialog.close());

@@ -1,6 +1,7 @@
 /* History journal, event filter, consumables and analytics (split out of app.js, #39).
    Classic script: shares app.js globals ($, el, api, historyData, …); loaded right after it. */
 async function loadHistory(){
+ if(familyDevice())return;
  const kind=$("event-kind").value;
  const next=await api("/api/history"+(kind?"?kind="+encodeURIComponent(kind):""));renderKinds(next.kinds||{},kind);lastHistoryLoad=Date.now();const signature=JSON.stringify([kind,next.commands[0],next.events[0],next.telemetry[0],next.commands.length,next.events.length,next.telemetry.length]);if(signature===historyFingerprint)return;historyFingerprint=signature;historyData=next;
  rowsOrEmpty("recent",historyData.events.slice(0,6).map(eventItem),"Пока событий нет");

@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, field_validator
 from . import __version__
-from . import quiet, security, lan as lan_access
+from . import quiet, roles, security, lan as lan_access
 from . import health as uptime_health
 from .eventcodes import code as event_code
 from .providers import make_provider, ProviderError, stamp
@@ -635,7 +635,10 @@ def create_app(provider=None,db_path=None,token=None,background=True):
             sid=req.cookies.get("vacuum_session","")
             if need and sessions.get(sid,0)<time.time():
                 return JSONResponse({"detail":"Authentication required"},401)
-            if need: security.touch(req.app.state,sid)
+            if need:
+                security.touch(req.app.state,sid)
+                req.state.role=security.role(req.app.state,sid)
+                if not roles.allowed(req.state.role,req.method,req.url.path): return JSONResponse({"detail":roles.REFUSED},403)
             # Sliding expiry: active use extends the session instead of a hard cut-off after 12 h.
             length=SESSION_SECONDS_LAN if security._info(req.app.state).get(sid,{}).get("lan") else SESSION_SECONDS
             if need and sessions[sid]-time.time()<length/2:
@@ -662,7 +665,8 @@ def create_app(provider=None,db_path=None,token=None,background=True):
     async def auth_status(req:Request):
         via_lan=bool(req.scope.get("vacuum_lan")); need=bool(auth["token"]) or via_lan
         return {"required":need,"authenticated":not need or sessions.get(req.cookies.get("vacuum_session",""),0)>=time.time(),
-                "remote":not lan_access.is_local(req),"pairing":via_lan,"password":bool(auth["token"])}
+                "remote":not lan_access.is_local(req),"pairing":via_lan,"password":bool(auth["token"]),
+                **({"role":"home"} if security.role(req.app.state,req.cookies.get("vacuum_session",""))=="home" else {})}
     attempts={}; lockout=security.Lockout(); app.state.lockout=lockout
     @app.post("/api/login")
     async def login(body:Login,req:Request):
@@ -749,7 +753,9 @@ def create_app(provider=None,db_path=None,token=None,background=True):
             finally: app.state.stream_count-=1
         return StreamingResponse(generate(),media_type="text/event-stream",headers={"X-Accel-Buffering":"no"})
     @app.post("/api/commands")
-    async def command(c:Command,req:Request): return await engine(req).run(c)
+    async def command(c:Command,req:Request):
+        roles.command(getattr(req.state,"role","full"),c.action)
+        return await engine(req).run(c)
     @app.get("/api/commands/{key}")
     async def command_status(key:str,req:Request):
         rows=engine(req).db.rows("SELECT * FROM commands WHERE key=?",(key[:200],))

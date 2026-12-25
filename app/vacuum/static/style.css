@@ -2826,3 +2826,8 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
 .day-key{width:16px;height:16px;border-radius:5px;border:1px solid var(--map-room-line)}
 .day-key.day-none{border-style:dashed}
 @media(max-width:700px){.days-view{grid-template-columns:1fr}}
+
+/* v0.56: a family device cleans and nothing else (roles.py). */
+.family-device #nav a:not([href="#overview"],[href="#recipes"]),.family-device #nav-more,.family-device #nav-more-hint,.family-device .bottom-nav a:not([data-bottom=home],[data-bottom=clean]),
+.family-device article:has(>#recent),.family-device :is(#here-settings,#home-save,#palette-open,#recipe-new,#notification-open,#help-open,#section-tabs),.family-device main a:is([href="#dock"],[href="#settings"],[href="#diagnostics"],[href="#history"],[href="#plans"],[href="#robot"]){display:none!important}
+.family-device .bottom-nav{grid-template-columns:1fr 1fr}

@@ -53,7 +53,7 @@ function renderNotices(){nativeButton();
  if(!notificationRows.length)$("notification-list").append(el("p","Пока нет событий","muted"))
 }
 async function update(){
- if(!authenticated||!current.provider||timerBusy||(document.hidden&&!nativeEnabled()))return;timerBusy=true;
+ if(!authenticated||familyDevice()||!current.provider||timerBusy||(document.hidden&&!nativeEnabled()))return;timerBusy=true;
  try{const provider=current.provider;const rows=await api("/api/automation/notifications");if(provider!==current.provider||!authenticated)return;notificationRows=rows;nativeEvents(rows,provider);renderNotices();if(page==="overview"){const a=await api("/api/automation/advice");$("workspace-advice").replaceChildren(...(a.items.length?a.items.map(r=>{const a=el("a","Открыть");a.href="#"+r.page;return item(r.title,r.detail,a)}):[el("p","Сейчас всё в порядке: советов нет.","muted")]))}}catch(e){if($("notification-dialog").open)$("notification-list").replaceChildren(el("p",e.message,"muted"))}finally{timerBusy=false}
 }
 $("notification-open").addEventListener("click",()=>{if(!authenticated||document.querySelector("dialog[open]")||current.drive_active||window.remoteControl?.isActive())return;$("notification-dialog").showModal();update()});

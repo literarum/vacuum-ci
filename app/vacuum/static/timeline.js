@@ -37,7 +37,7 @@
   first=midnight(Math.max(Math.min(...maps.map(m=>m.at),...data.visits.map(v=>v.at))*1000,shift(today,-365).getTime()));
   const max=Math.max(0,between(first,today));slider.max=max;slider.value=max;$("days-controls").hidden=max===0;
   const days=[...new Set(data.visits.map(v=>between(first,new Date(v.at*1000))))].filter(d=>d>=0);
-  $("days-summary").textContent=days.length?"Дней с уборкой: "+days.length+" из "+(max+1)+".":"Записей об уборке комнат пока нет. Они появятся после первой законченной уборки, запущенной из Vacuum.";
+  $("days-summary").textContent=days.length?"Дней с уборкой: "+days.length+" из "+(max+1)+".":"Уборок комнат пока не записано.";
   render();
  }
  async function load(){

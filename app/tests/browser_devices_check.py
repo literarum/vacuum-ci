@@ -66,6 +66,23 @@ with sync_playwright() as pw:
     assert not second.locator("#login").evaluate("d=>d.open") and "pair" not in second.url
     print("QR link: signed in without typing")
 
+    # v0.56: a code «только уборку»: the family's phone has two sections and is never refused anything it shows.
+    pc.select_option("#devices-role","home"); pc.wait_for_function("c=>document.getElementById('devices-code').textContent.replace(/\\D/g,'')!==c",arg=code)
+    third=phone_page(); refused=[]; third.on("response",lambda r:refused.append(r.url) if r.status==403 else None)
+    third.goto(lan+"#pair="+re.sub(r"\D","",pc.locator("#devices-code").inner_text())); third.wait_for_selector("html.family-device"); third.wait_for_timeout(1500); third.evaluate(CLOSE)
+    assert third.locator(".bottom-nav a:visible").all_inner_texts()==["Дом","Уборки"]
+    third.screenshot(path=str(out/"devices-4-family.png"))
+    third.locator(".bottom-nav a:visible").nth(1).click(); third.wait_for_selector("#recipes:not([hidden]) [data-recipe-start]"); assert third.locator("#recipe-new").is_hidden() and third.get_by_role("button",name="Запланировать").count()==0
+    leads="[...document.querySelectorAll('main a[href^=\"#\"]')].filter(a=>a.offsetParent&&!['#overview','#recipes'].includes(a.hash)).map(a=>a.hash)"
+    assert not third.evaluate(leads),third.evaluate(leads)
+    third.locator(".bottom-nav a:visible").first.click(); third.locator("#overview .room-chips button, #overview-rooms button").first.click()
+    for hidden in ("#here-settings","#home-save","#recent","#ov-repeat"): assert third.locator(hidden).is_hidden(),hidden
+    third.click("#ov-clean"); third.wait_for_function("current.state.status==='cleaning'"); third.locator('#quickbar [data-action="stop"]').click(); third.wait_for_function("current.state.status!=='cleaning'")
+    third.goto(lan+"#settings"); third.wait_for_timeout(600); assert third.locator("#settings").is_hidden() and third.locator("#overview").is_visible() and not third.evaluate(leads),third.evaluate(leads)
+    third.wait_for_timeout(5000); assert not refused,refused
+    third.click("#menu-toggle"); assert third.locator("#nav a:visible").count()==2; third.click("#family-logout"); third.wait_for_selector("#login[open]")
+    print("family phone: cleaning only")
+
     # The computer lists the phones; turning access off signs them out.
     pc.evaluate(CLOSE); pc.goto(base+"#settings"); pc.wait_for_timeout(600); pc.evaluate("window.settingsTab('sessions-group')")
     pc.click("#refresh"); pc.wait_for_timeout(800)      # v0.48: the top-bar button reloads the page's panels
