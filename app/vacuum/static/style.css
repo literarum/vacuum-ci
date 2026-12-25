@@ -2803,4 +2803,7 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
  .quickbar:has([data-action=resume]:not([hidden])) .qb-group{gap:4px}
  .quickbar:has([data-action=resume]:not([hidden])) button{padding-inline:8px}
  .quickbar:has([data-action=resume]:not([hidden])) .qb-state{gap:5px;margin-right:0}
+ .quickbar:has([data-action=resume]:not([hidden])) [data-action=stop] .i{display:none}
+ /* A narrower phone or a wider font: a second row, never a cut button. */
+ .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])){flex-wrap:wrap;overflow-x:visible}
 }

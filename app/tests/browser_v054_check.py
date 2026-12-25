@@ -37,6 +37,11 @@ with sync_playwright() as pw:
     phone.locator("#quickbar [data-action=pause]").tap(); phone.wait_for_selector("#quickbar [data-action=resume]:not([hidden])")
     wide=phone.evaluate("(b=>[b.scrollWidth,b.clientWidth])(document.querySelector('#quickbar'))"); phone.screenshot(path=str(out/"v054-phone-pause.png"))
     assert wide[0]<=wide[1] and phone.locator("#quickbar .qb-locate").evaluate(IN_VIEW), f"paused: the whole bar fits, the robot can be found: {wide}"
+    for width in (360,320):          # narrower phones and wider system fonts: the bar may take two rows, never cut a button
+        phone.set_viewport_size({"width":width,"height":780})
+        cut=phone.evaluate("(()=>{const q=document.querySelector('#quickbar').getBoundingClientRect();return [...document.querySelectorAll('#quickbar button')].filter(b=>b.offsetParent).filter(b=>{const r=b.getBoundingClientRect();return r.left<q.left||r.right>q.right||r.bottom>q.bottom}).map(b=>b.dataset.action)})()")
+        assert not cut and phone.evaluate(FITS), f"{width}px: {cut}"
+    phone.screenshot(path=str(out/"v054-phone-320.png")); phone.set_viewport_size({"width":390,"height":844})
     stop.tap(); phone.wait_for_function("!['cleaning','servicing','paused'].includes(current.state.status)")
     print("phone: a room starts with two taps, no scrolling; «Стоп» in reach",flush=True)
 
