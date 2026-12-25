@@ -70,11 +70,12 @@ with sync_playwright() as pw:
     page = browser.new_context(bypass_csp=True, viewport={"width": 360, "height": 740}).new_page()
     page.set_default_timeout(8000); page.on("pageerror", lambda e: errors.append(str(e))); page.add_init_script(INIT)
     sign_in(page, "#overview"); page.wait_for_function("current.online")
-    page.add_style_tag(content="button{letter-spacing:.03em!important}")          # fonts differ by machine: a caption must have room to spare
+    page.add_style_tag(content="button{letter-spacing:.05em!important}")          # fonts differ by machine: a caption must have room to spare
     for name in PAGES:
         page.evaluate("p=>{location.hash='#'+p}", name); page.wait_for_selector(f"#{name}:not([hidden])"); page.wait_for_timeout(450)
         assert page.evaluate(FITS), name + " is wider than the phone"
-        spill = page.evaluate(SPILL)
+        page.evaluate("document.querySelectorAll('main .page:not([hidden]) details').forEach(d=>d.open=true)"); page.wait_for_timeout(150)
+        spill = page.evaluate(SPILL); assert page.evaluate(FITS), name + " with everything unfolded is wider than the phone"
         if spill: errors.append(name + ": " + ", ".join(spill))
         if name == "plans": assert page.locator(".week-day").first.bounding_box()["height"] < 120, "an empty day fills the screen"
         if name == "trials": page.screenshot(path=str(out / "v057-phone.png"), full_page=True)

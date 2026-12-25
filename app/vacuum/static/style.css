@@ -2929,3 +2929,7 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
 dialog button[aria-label^="Закрыть"]{border-radius:50%}
 #trials .trials-verdict{height:auto;padding:12px 14px}
 @media (max-width:640px){.ctl-tabs button{white-space:normal;line-height:1.2;padding-left:6px;padding-right:6px}}
+/* a caption never leaves its own button on a phone; rows that scroll sideways keep one line */
+@media (max-width:640px){
+ main .actions>button,main .actions>a.button,main .button-row>button,main article button:not(.icon-button,.ms-draw>*,.ms-canvas-actions>*,.ms-mark>*,.settings-tabs *,.chip,.room-chip){white-space:normal;line-height:1.2}
+}
