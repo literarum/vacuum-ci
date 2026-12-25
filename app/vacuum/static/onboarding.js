@@ -71,6 +71,16 @@ const tours={
   {page:"dock",target:".station-hero",title:"Состояние станции",body:"Отдельно показаны состояние станции и робота: «свободна» у станции не означает, что робот стоит на ней."},
   {page:"dock",target:".station-action-grid",title:"Обслуживание",body:"Опустошение, промывка, сушка. Кнопки активны только при роботе на свободной станции; каждая операция попадает в журнал."},
   {page:"dock",target:"#station-maintenance",title:"Уход по расписанию",body:"Напоминания о чистке баков, поддона, мопов. Отметьте «Выполнено» — Vacuum рассчитает следующую дату."}],
+ recipes:[
+  {page:"recipes",target:"#recipe-new",title:"Своя уборка",body:"Комнаты по порядку, у каждой свои проходы, мощность и вода."},
+  {page:"recipes",target:"#recipes-list",title:"Запуск и план",body:"Любую уборку можно запустить сейчас или поставить в план."}],
+ plans:[
+  {page:"plans",target:"#presence-text",title:"Дома кто-то есть?",body:"По этой отметке или по людям из Home Assistant робот убирает без вас."},
+  {page:"plans",target:"#plans-week",title:"Неделя вперёд",body:"Что и когда запустится. Если запуску что-то мешает — причина здесь же."},
+  {page:"plans",target:"#plan-new",title:"Новый план",body:"По времени, после ухода из дома или когда давно не убирали."}],
+ robot:[
+  {page:"robot",target:"#pass-step",title:"Проверка рядом с роботом",body:"Короткие проверки покажут, что именно ваш робот выполняет, а что нет."},
+  {page:"robot",target:"#pass-list",title:"Итог проверок",body:"Проверено, не проверено или не поддерживается — для каждой функции."}],
  missions:[
   {page:"missions",target:"#mission-cards",title:"Готовые задачи",body:"Выберите задачу — план появится ниже."},
   {page:"missions",target:".mission-words>summary",title:"Задача своими словами",body:"Например: «пересканируй всю квартиру». Проверьте план перед запуском."},
@@ -155,7 +165,7 @@ const tasks=[
  {id:"rooms",title:"Выбрать комнаты на карте",text:"Нажмите на комнату на карте главного экрана",run:()=>startTour("map")},
  {id:"clean",title:"Запустить уборку",text:"Кнопка «Убрать весь дом» или «Убрать выбранные»",run:()=>{location.hash="#overview";setTimeout(()=>$("ov-clean").focus(),300)}},
  {id:"plan",title:"Создать точный план дома",text:"Снимок карты, калибровка, мебель",run:()=>startTour("mapstudio")},
- {id:"auto",title:"Настроить расписание или автоматизацию",text:"Уборка без вашего участия",run:()=>startTour("schedule")}
+ {id:"auto",title:"Настроить расписание или автоматизацию",text:"Уборка без вашего участия",run:()=>startTour("plans")}
 ];
 let probeAt=0, probing=false, sig="";
 async function probe(){

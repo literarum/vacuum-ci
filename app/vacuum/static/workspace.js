@@ -3,13 +3,13 @@
 "use strict";
 const nav=[...document.querySelectorAll("#nav a")].map(a=>({id:a.hash.slice(1),name:a.querySelector("span").textContent}));
 // Suggested shortcuts follow the menu: everyday sections in the short menu, power tools in the full one.
-const defaults=()=>prefs.mode==="simple"?["map","schedule","dock","history"]:["map","missions","mapstudio","automation"];
+const defaults=()=>prefs.mode==="simple"?["map","plans","dock","history"]:["map","missions","mapstudio","automation"];
 const readPrefs=()=>{try{const x=JSON.parse(stored("vacuum-workspace")||"{}");return x&&typeof x==="object"?x:{}}catch{return {}}};
 let editing=null;
 // A first visit starts with the short menu; people who already used Vacuum keep what they had.
 let prefs=stored("vacuum-workspace")===null?{mode:"simple"}:readPrefs(), notificationRows=[], timerBusy=false, last=0, ruleFingerprint="";
 const pins=()=>Array.isArray(prefs.pins)?prefs.pins.filter(x=>nav.some(n=>n.id===x)).slice(0,8):defaults();
-function save(){storePref("vacuum-workspace",JSON.stringify(prefs));apply()}
+function save(){storePref("vacuum-workspace",JSON.stringify(prefs));apply();window.experience?.navigate()}
 function apply(){
  document.documentElement.classList.toggle("workspace-large",!!prefs.large);
  document.documentElement.classList.toggle("workspace-motion",!!prefs.motion);

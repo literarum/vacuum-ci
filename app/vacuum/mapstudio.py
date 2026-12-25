@@ -220,7 +220,9 @@ async def capture_locked(e,db,body,id=None):
         try:
             frame=data.get("source_frame") or "simulator"
             features=[Feature(id=hashlib.sha256((frame+":"+str(r["id"])).encode()).hexdigest()[:32],name=str(r["name"])[:80],kind="room",points=r["polygon"]) for r in data["rooms"]]
-            plan=Plan(name=body.name,floor=body.floor,features=features,source_revision=data.get("revision"),source_frame=frame)
+            plan=Plan(name=body.name,floor=body.floor,features=features,source_revision=data.get("revision"),source_frame=frame,
+                      # v0.54: the robot's own coordinates are millimetres (the simulator's map unit is 20 mm)
+                      meters_per_unit=.02 if data.get("simulated") else .001 if data.get("geometry_source")=="ha_sensor" else None)
         except (ValueError,KeyError,TypeError) as exc: raise HTTPException(422,"Source geometry cannot be imported") from exc
     elif data.get("kind")=="image" and hasattr(e.p,"map_image"):
         try: content,mime=await e.p.map_image()

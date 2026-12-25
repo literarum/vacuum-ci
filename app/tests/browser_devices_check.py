@@ -21,6 +21,7 @@ with sync_playwright() as pw:
     pc.goto(base+"#settings"); pc.wait_for_timeout(500); pc.evaluate("window.settingsTab('settings-connection')")   # v0.49: one place, Settings → Connection
     pc.locator("[data-devices]").last.click()
     pc.wait_for_selector("#devices-dialog[open]")
+    pc.wait_for_function("document.querySelector('#devices-status').textContent.trim()")
     assert "Выключено" in pc.locator("#devices-status").inner_text() and pc.locator("#devices-on").is_hidden()
     pc.click("#devices-enabled")
     pc.wait_for_selector("#devices-on:not([hidden])",timeout=10000)
@@ -50,7 +51,7 @@ with sync_playwright() as pw:
     phone.wait_for_function("!document.getElementById('login').open",timeout=10000)
     phone.wait_for_function("document.getElementById('banner-text').textContent.length>0")
     assert phone.evaluate("document.documentElement.scrollWidth<=innerWidth"), "no horizontal scrolling on a phone"
-    assert phone.locator("#side-quit").evaluate("e=>getComputedStyle(e).display")=="none", "turning Vacuum off stays on the computer"
+    assert phone.locator("#side-quit").count()==0, "turning Vacuum off stays on the computer"
     phone.evaluate(CLOSE); phone.evaluate("window.vacuumDevices.open()")
     phone.wait_for_selector("#devices-remote:not([hidden])")
     assert phone.locator("#devices-local").is_hidden() and "главном экране" in phone.locator("#devices-remote").inner_text()

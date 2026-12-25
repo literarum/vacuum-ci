@@ -181,6 +181,15 @@ def current_room(e, step):
     return room_at(rooms, (pos["x"], pos["y"]))[0] if rooms else None
 
 
+def plain(e):
+    """A clean started outside the recipes (one tap on rooms): which rooms, and where the robot is now."""
+    v = e.visits.now
+    if not v or v["whole"] or not v["rooms"]: return None
+    names = {str(r["id"]): r.get("name") or str(r["id"]) for r in (e.map_data or {}).get("rooms") or []}
+    rid = current_room(e, {"rooms": v["rooms"]})
+    return {"rooms": [names.get(r, r) for r in v["rooms"]], "room": names.get(rid) if rid else None}
+
+
 def view(e):
     """The running clean for the «Сейчас» screen: what is being done, what is next, how long, and
     after a failure — why it stopped and what can be done about it with one button."""

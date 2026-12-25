@@ -24,7 +24,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(base+"/#studio")
-    page.wait_for_selector("#banner:has-text('Связь доступна')")
+    page.wait_for_selector("#banner:has-text('Связь доступна')", state="attached")   # v0.54: a phone shows the banner only when something is wrong
     field = page.locator("#intent")
     confirm = page.locator("#intent-confirm")
     def parse(text):

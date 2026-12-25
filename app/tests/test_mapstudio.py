@@ -73,7 +73,7 @@ def test_capture_independent_stable_ids(c):
     a=post(c,"/capture",{"name":"One"}).json()
     b=post(c,"/capture",{"name":"Two"}).json()
     assert a["id"]!=b["id"] and a["plan"]["features"]==b["plan"]["features"]
-    assert not a["metrics"]["calibrated"]
+    assert a["metrics"]["calibrated"] and a["plan"]["meters_per_unit"]==.02   # v0.54: the scale comes from the robot
     assert not c.get("/api/history").json()["commands"]
     assert post(c,"/refresh-source",{}).json()["physical_rescan"] is False
     assert len(c.get(URL+"/plans").json())==2
@@ -114,7 +114,7 @@ def test_ha_geometry_capture(tmp_path,monkeypatch):
         r=post(c,"/capture",{"name":"Captured"})
         assert r.status_code==200,r.text
         assert r.json()["plan"]["source_frame"].startswith("ha:") and r.json()["metrics"]["room_count"]==1
-        assert not r.json()["metrics"]["calibrated"]
+        assert r.json()["metrics"]["calibrated"] and r.json()["plan"]["meters_per_unit"]==.001   # robot millimetres
 def test_ha_image_capture(tmp_path,monkeypatch):
     monkeypatch.setenv("HA_TOKEN","fake-test-token")
     monkeypatch.setenv("HA_GEOMETRY_ENTITY","")

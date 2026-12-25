@@ -141,7 +141,7 @@ class Firmware:
     WAIT = 6.0
 
     def __init__(self, e):
-        self.last_form = None; self.e = e; self.note = None; self.busy = False; self.depth = 0; self.settled = False
+        self.last_form = None; self.e = e; self.note = None; self.busy = False; self.depth = 0; self.level_lock = asyncio.Lock(); self.settled = False
         self.state = self._load()
 
     # ---- memory ----
@@ -232,13 +232,16 @@ class Firmware:
     async def session(self):
         """DEBUG on once for a batch of exchanges (a whole «Тонкая настройка» apply), then off."""
         if self.bridged(): yield True; return
-        on = True
-        if self.depth == 0 and self.can_read(): on = await self._level("debug")
-        self.depth += 1
+        # Two exchanges at once: the one that ends must not switch the log off under the one that
+        # has just switched it on, so counting and switching are one step.
+        async with self.level_lock:
+            on = await self._level("debug") if self.depth == 0 and self.can_read() else True
+            self.depth += 1
         try: yield on
         finally:
-            self.depth -= 1
-            if self.depth == 0 and self.can_read() and on: await self._level("warning")
+            async with self.level_lock:
+                self.depth -= 1
+                if self.depth == 0 and self.can_read() and on: await self._level("warning")
 
     async def ask(self, command, params):
         """One exchange; the logger is switched on just for it unless a session already did."""

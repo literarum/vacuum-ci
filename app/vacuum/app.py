@@ -507,6 +507,10 @@ class Engine:
             else:
                 await asyncio.sleep(2 if self.p.name=="simulator" else 30)
 
+def plain_rooms(e):
+    from .recipes import plain
+    return plain(e)
+
 def run_view(e):
     from .recipes import view
     return view(e)
@@ -690,7 +694,7 @@ def create_app(provider=None,db_path=None,token=None,background=True):
                 "alerts":e.alerts.list(),
                 "here":e.here.summary(),"explore":e.explore.summary(),"sensing":e.sensing.summary(),"remote_offer":e.remote.public(),"guard":e.guard.public()["question"],
                 "start_pending":wait>0,"start_wait_seconds":min(120,int(wait)+1) if wait else 0,
-                "run":run_view(e),"presence":e.senses.away(),
+                "run":run_view(e),"cleaning_rooms":plain_rooms(e),"presence":e.senses.away(),
                 "confirming_action":e.waiting[1] if e.waiting else None,
                 "ha_stream_connected":e.ha_stream_connected,
                 "quiet_hours_active":quiet.active(e.db),

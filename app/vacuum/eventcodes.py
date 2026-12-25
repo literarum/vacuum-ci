@@ -18,6 +18,9 @@ PREFIXES={
     "backup":(("Ежедневная копия создана","daily_created"),("Не удалось создать копию","failed"),("Восстановлено из копии","restored")),
     "settings":(("Тихие часы включены","quiet_hours.on"),("Тихие часы выключены","quiet_hours.off"),("Секреты хранятся","secret_store"),
                 ("Запуск центра Vacuum","autostart")),
+    "plan":(("Отложено","waiting"),("Пропущено","skipped"),("Запущено","started"),("Напоминание","reminder"),("Уборка поставлена","paused"),
+            ("Робот отправлен","docked"),("Отклонено","rejected"),("Не выполнено","rejected")),
+    "presence":(("Все ушли","away"),("Дома кто-то есть","home")),
     "setup":(("Подключение сохранено","connection_saved"),),
 }
 STARTED=("ok","accepted","sent","confirmed","dispatched")
@@ -37,6 +40,9 @@ def code(kind,data):
     if kind=="explore": return "explore.progress"
     if kind=="chassis": return "chassis."+(d.get("kind") if d.get("kind") in ("care","due") else "other")
     if kind=="sensing": return "sensing."+(d.get("kind") if d.get("kind") in ("lidar","mops","carpets") else "other")
+    if kind=="cleaning_job": return "cleaning_job.ended"
+    if kind=="passport": return "passport.answer"
+    if kind=="robotside": return "robotside.changed"
     if kind=="command":
         s=d.get("status")
         return "command."+(s if isinstance(s,str) and s.isidentifier() and len(s)<=20 else "other")

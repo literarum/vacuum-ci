@@ -22,9 +22,9 @@ function update(){
  const notConnected=current.provider==="none";
  // v0.47: with rooms chosen the card's button cleans them — same as the button under the map.
  const picked=ready&&!away&&selected.size>0;
- $("next-action").textContent=notConnected?"Как подключить":away?"Начать уборку здесь":picked?"Убрать выбранные · "+selected.size:ready?(window.nextScheduled?"Открыть расписание":"Настроить расписание"):choice?.[1]||"Нет действия";
+ $("next-action").textContent=notConnected?"Как подключить":away?"Начать уборку здесь":picked?"Убрать выбранные · "+selected.size:ready?(window.nextScheduled?"Открыть план":"Составить план"):choice?.[1]||"Нет действия";
  $("next-action").disabled=away?!!window.here.reason():picked?$("ov-clean").disabled:notConnected||ready?false:!next||!can(next);
- $("next-action").dataset.go=ready&&!away&&!picked?"schedule":"";$("next-action").dataset.clean=picked?"1":"";$("next-action").dataset.here=away?"1":"";
+ $("next-action").dataset.go=ready&&!away&&!picked?"plans":"";$("next-action").dataset.clean=picked?"1":"";$("next-action").dataset.here=away?"1":"";
  if(online&&busy?.action==="stop"){
   $("next-action-title").textContent="Остановка запрошена";
   $("next-action-detail").textContent="Проверьте, остановился ли робот. Если он продолжает движение, нажмите кнопку на корпусе.";
@@ -57,10 +57,14 @@ async function pollLocalHa(){
  try{localHa=await api("/api/setup/local-ha");update()}catch{localHa=null}
 }
 function navigate(){
- document.querySelectorAll("[data-bottom]").forEach(a=>{if(a.dataset.bottom===page)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
- // Pages outside the bottom bar are reached through "Ещё": mark it as the current location.
- $("bottom-more").classList.toggle("current",![...document.querySelectorAll("[data-bottom]")].some(a=>a.dataset.bottom===page));
- $("bottom-more").setAttribute("aria-expanded","false");
+ // v0.54: five sections; the pages of the open one are listed in the menu (computer) or as tabs (phone).
+ const group=document.querySelector(`#nav a[href="#${page}"]`)?.closest(".nav-group");
+ document.querySelectorAll("#nav .nav-group").forEach(g=>g.classList.toggle("open",g===group));
+ document.querySelectorAll("[data-bottom]").forEach(a=>{if(a.dataset.bottom===group?.dataset.group)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+ const tabs=$("section-tabs"),links=[...(group?.querySelectorAll("a")||[])].filter(a=>!a.hasAttribute("data-advanced")||a.hash==="#"+page||!document.documentElement.classList.contains("workspace-simple"));
+ tabs.hidden=links.length<2;
+ tabs.replaceChildren(...links.map(l=>{const a=el("a",l.querySelector("span").textContent);a.href=l.hash;if(l.hash==="#"+page)a.setAttribute("aria-current","page");return a}));
+ tabs.querySelector("[aria-current]")?.scrollIntoView({block:"nearest",inline:"center"});
  update();
 }
 function notice(text,err){
@@ -71,8 +75,6 @@ $("next-action").addEventListener("click",()=>{if(current.provider==="none")wind
 $("connection-retry").addEventListener("click",()=>{if(!authenticated){bootstrap();return}refresh()});
 $("rooms-all").addEventListener("click",()=>{if(!current.online||mapData.stale)return;selected=new Set(mapData.rooms.filter(r=>r.cleanable!==false).map(r=>r.id));renderMap()});
 $("rooms-none").addEventListener("click",()=>{selected.clear();renderMap()});
-$("bottom-more").addEventListener("click",()=>{const open=$("sidebar").classList.toggle("open");$("menu-toggle").setAttribute("aria-expanded",String(open));$("bottom-more").setAttribute("aria-expanded",String(open));if(open)$("sidebar").scrollIntoView({block:"start"})});
-$("menu-toggle").addEventListener("click",()=>{$("bottom-more").setAttribute("aria-expanded",String($("sidebar").classList.contains("open")))});
 document.querySelector(".skip-link").addEventListener("click",e=>{e.preventDefault();$("main-content").focus()});
 $("show-password").addEventListener("click",()=>{const showing=$("token").type==="password";$("token").type=showing?"text":"password";$("show-password").textContent=showing?"Скрыть пароль":"Показать пароль";$("show-password").setAttribute("aria-pressed",String(showing))});
 $("login").addEventListener("close",()=>{$("token").type="password";$("show-password").textContent="Показать пароль";$("show-password").setAttribute("aria-pressed","false")});
@@ -91,7 +93,6 @@ document.addEventListener("click",e=>{
  // Close the drawer during activation, before the browser schedules hashchange.
  $("sidebar").classList.remove("open");
  $("menu-toggle").setAttribute("aria-expanded","false");
- $("bottom-more").setAttribute("aria-expanded","false");
  if(id!==page)return;
  e.preventDefault();
  window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});

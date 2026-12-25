@@ -192,7 +192,7 @@ class Plans:
                 await recipes.launch_locked(e, p.recipe, key, source="plan", recipe=r)
                 return "done", "Запущено: " + r.name
             row = await e.run_locked(Command(action=p.action, key=key))
-            return ("done" if row["status"] in ("acknowledged", "verified") else "failed"), {"pause": "Уборка поставлена на паузу", "dock": "Робот отправлен на станцию"}[p.action] if row["status"] in ("acknowledged", "verified") else "Робот не принял команду"
+            return ("done" if row["status"] in ("acknowledged", "verified") else "failed"), {"pause": "Уборка поставлена на паузу", "dock": "Робот отправлен на станцию"}[p.action] if row["status"] in ("acknowledged", "verified") else "Не выполнено: робот не принял команду"
         except HTTPException as exc: return "failed", "Отклонено: " + str(exc.detail)
 
     async def tick(self, now):

@@ -350,7 +350,9 @@ async def step_locked(e,id,body,by="user"):
                     # A previous attempt saved the candidate, but may not have committed mission progress.
                     raise HTTPException(409,"Предложение уже сохранено в Редакторе карты. Выберите его вручную для подтверждения.")
                 try:
-                    match=registration(Align(base=base,scan=scan))
+                    # v0.54: a scan carries the robot's own scale. A base measured by hand keeps its
+                    # measure; the two are matched by shape, as they were before scans had a scale.
+                    match=registration(Align(base=base,scan=scan.model_copy(update={"meters_per_unit":None})))
                     merged=mapstudio.Plan.model_validate({**base.model_dump(),"name":("Предложение · "+spec.name)[:80],"features":[*[f.model_dump() for f in base.features],*match["additions"]],"source_frame":None,"source_revision":None})
                 except (ValueError,HTTPException) as exc:
                     if isinstance(exc,HTTPException) and not spec.rescan: raise

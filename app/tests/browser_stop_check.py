@@ -41,7 +41,7 @@ with sync_playwright() as pw:
         if release_start_first:
             stop.press("Enter")
         else:
-            page.locator("[data-bottom=control]").click()
+            page.locator("#section-tabs a[href='#control']").click()
             page.wait_for_selector("#remote-stop:enabled")
             assert page.is_disabled('[data-drive="forward"]')
             assert "Робот занят" in page.inner_text("#drive-hint")

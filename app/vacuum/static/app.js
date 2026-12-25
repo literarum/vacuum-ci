@@ -18,7 +18,7 @@ function renderProgress(box,st){
 }
 const fmt=v=>v==null?"—":String(v);
 const date=v=>v?new Date(v).toLocaleString("ru-RU"):"—";
-const labels={goEmptying:"К опустошению",goWashing:"К промывке",goDrying:"К сушке",goSelfCleaning:"К самоочистке",spinDrying:"Отжим",dewatering:"Слив воды",docked:"На станции",idle:"Ожидание",cleaning:"Уборка",paused:"Пауза",returning:"Возврат",mapping:"Картография",moving:"Ручное движение",selfCleaning:"Самоочистка",unavailable:"Недоступен",unknown:"Нет данных",emptying:"Опустошение",washing:"Промывка",drying:"Сушка",goCharging:"Возврат",error:"Ошибка"};
+const labels={goEmptying:"К опустошению",goWashing:"К промывке",goDrying:"К сушке",goSelfCleaning:"К самоочистке",spinDrying:"Отжим",dewatering:"Слив воды",docked:"На станции",idle:"Ожидание",cleaning:"Уборка",paused:"Пауза",returning:"Возврат",mapping:"Картография",moving:"Ручное движение",selfCleaning:"Самоочистка",unavailable:"Недоступен",unknown:"Нет данных",emptying:"Опустошение",washing:"Промывка",drying:"Сушка",goCharging:"Возврат",error:"Ошибка",servicing:"На станции по ходу уборки"};
 let current={state:{},capabilities:{},online:false},mapData={rooms:[]},selected=new Set(),historyData={commands:[],events:[],telemetry:[]},busy=false,pendingIntent=null,refreshing=false,mapLoading=false,page="overview",authenticated=false;
 let mapRevision=null,lastMapImage=0,lastHistoryLoad=0,historyFingerprint="";
 let noticePage="", commandGeneration=0;
@@ -62,6 +62,7 @@ function blockedReason(action,fromRemote=false){
  // v0.47: «Стоп» for a robot at rest with nothing running only looked like a working button.
  if(action==="stop"&&!fromRemote&&!window.remoteControl?.releaseState()&&["idle","docked"].includes(st)&&[null,undefined,"idle"].includes(current.state.station)&&!current.drive_active&&!window.remoteControl?.isActive()&&!current.here?.active&&!current.explore?.active&&!current.workflow_active&&!current.start_pending)return "Робот стоит — останавливать нечего";
  if(action==="dock"&&st==="docked")return "Робот уже на станции";
+ if(action==="pause"&&st==="servicing")return "Робот на станции по ходу уборки. Прервать её можно кнопкой «Стоп».";
  if(action==="pause"&&st!=="cleaning")return "Нет активной уборки";
  if(action==="resume"&&st!=="paused")return "Уборка не на паузе";
  if(["wash","dry","empty"].includes(action)&&(st!=="docked"||![null,undefined,"idle"].includes(current.state.station)||current.start_pending))return "Робот должен быть на свободной станции";   // v0.48: null = the station reports no state (T30C)
@@ -93,7 +94,7 @@ function updateQuickbar(){
  const releasing=current.online&&window.remoteControl?.releaseState();
  const manual=!!(releasing||current.drive_active||window.remoteControl?.isActive()),busyMission=!!(current.here?.active||current.explore?.active||current.workflow_active);
  const show={cleaning:st==="cleaning",paused:st==="paused",returning:st==="returning",docked:st==="docked",any:true,
-  moving:["cleaning","paused","returning"].includes(st)||manual||busyMission||current.start_pending,away:st!=="docked"&&st!=="returning"};
+  moving:["cleaning","paused","returning","servicing"].includes(st)||manual||busyMission||current.start_pending,away:st!=="docked"&&st!=="returning"};
  // v0.48: «experimental» counts (on a T30C cancel-return and the station are), and the dock page
  // already has the station buttons, so they are not shown twice there.
  const stopping=busy?.action==="stop"&&current.online;
@@ -174,6 +175,11 @@ function updateControls(){
  updateQuickbar();
  updateOverviewAction();window.remoteControl?.update();window.experience?.update();window.stationCenter?.update();
 }
+// v0.54: the ECOVACS app offers «after every room» and 10, 15, 25 minutes; the other values are sent as asked, but the robot may round or refuse them.
+function washOptions(select,options){
+ const own=options.filter(v=>["by_room","10","15","25"].includes(String(v))),rest=options.filter(v=>!own.includes(v)),name=v=>v==="by_room"?"После каждой комнаты":"Каждые "+v+" мин";
+ for(const [label,list] of [["Как в приложении ECOVACS",own],["Другие — робот может не принять",rest]])if(list.length){const g=document.createElement("optgroup");g.label=label;for(const v of list){const o=el("option",name(v));o.value=v;g.append(o)}select.append(g)}
+}
 function setText(id,v){$(id).textContent=v}
 function formatDuration(sec){if(sec==null||!Number.isFinite(Number(sec)))return "—";sec=Math.max(0,Math.floor(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return h?h+" ч "+m+" мин":m+" мин "+x+" с"}
 // Show the robot's last reported value in a setting selector until the user edits it.
@@ -248,7 +254,7 @@ function renderState(){
  const statusText=!current.online&&current.observation_age_seconds!=null?"Нет связи":labels[s.status]||fmt(s.status);
  setText("status",statusText);setText("status-tag",statusText);
  setText("battery",s.battery==null?"—":Math.round(s.battery)+"%");if(s.battery==null)$("batterybar").removeAttribute("value");else $("batterybar").value=s.battery;
- const liveNow=["cleaning","paused","returning"].includes(s.status),nothingYet=!liveNow&&!Number(s.area)&&!Number(s.seconds);
+ const liveNow=["cleaning","paused","returning","servicing"].includes(s.status),nothingYet=!liveNow&&!Number(s.area)&&!Number(s.seconds);
  // "0 м² / 0 мин 0 с" reads like a failed cleaning; before the first one there is simply nothing yet.
  setText("area",s.area==null||nothingYet?"—":Number(s.area).toLocaleString("ru-RU",{maximumFractionDigits:1})+" м²");setText("duration",nothingYet?"—":formatDuration(s.seconds));
  setText("observed",!current.online&&current.observation_age_seconds!=null?"Последние данные · связь потеряна":current.observation_age_seconds!=null?"Данные "+ageText(current.observation_age_seconds):s.observed_at?"Наблюдение: "+date(s.observed_at):"Нет данных");
@@ -265,7 +271,7 @@ function renderState(){
   }
  }
  // Area/time describe the running session, or the last one once the robot is idle.
- const live=["cleaning","paused","returning"].includes(s.status);
+ const live=["cleaning","paused","returning","servicing"].includes(s.status);
  $("area").nextElementSibling.textContent=live?"Текущий сеанс":nothingYet?"Уборок ещё не было":"Последний сеанс";
  if(!(s.status==="cleaning"&&etaText))$("duration-note").textContent=live?"Текущий сеанс":nothingYet?"Уборок ещё не было":"Последний сеанс";
  if(s.status==="cleaning")loadEta();else{etaText="";etaAt=0;setTitleEta(null)}
@@ -351,6 +357,13 @@ const svgNS="http://www.w3.org/2000/svg";
 function svg(tag,attrs={},text){let n=document.createElementNS(svgNS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(text!==undefined)n.textContent=text;return n}
 function toggleRoom(id){if(mapData.stale||!mapData.rooms?.some(r=>r.id===id&&r.cleanable!==false))return;if(selected.has(id))selected.delete(id);else selected.add(id);renderMap()}
 let mapSignature="",overviewSignature="",lastOverviewImage=0;
+// v0.54: the order the rooms were picked in is the order they are cleaned in — it is written on the map.
+function orderBadges(v,polygons,font){
+ v.querySelector(".map-order")?.remove();if(selected.size<2)return;const g=svg("g",{class:"map-order","pointer-events":"none","aria-hidden":"true"});
+ [...selected].forEach((id,i)=>{const p=polygons.find(r=>r.id===id)?.polygon;if(!p?.length)return;const x=p.reduce((a,q)=>a+q[0],0)/p.length,y=p.reduce((a,q)=>a+q[1],0)/p.length-font*1.75;
+  g.append(svg("circle",{cx:x,cy:y,r:font*.85}),svg("text",{x,y:y+font*.36,"text-anchor":"middle","font-size":font},String(i+1)))});
+ v.append(g);
+}
 // Shared SVG builder for the map page and the overview "home" card.
 function mapSvg(rooms,rawPos){
   let viewBox="0 0 "+mapData.width+" "+mapData.height;
@@ -374,6 +387,7 @@ function mapSvg(rooms,rawPos){
    for(const seg of mapData.trace||[])if(seg.length>1)v.append(svg("polyline",{points:seg.map(p=>p.join(",")).join(" "),fill:"none",stroke:"#f59e0b","stroke-width":2,"stroke-dasharray":"4 3","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
    for(const [k,p] of Object.entries(rawPos))v.append(svg("circle",{cx:p[0],cy:p[1],r:radius,fill:k==="deebot"?"#f59e0b":"#94a3b8",stroke:"currentColor","vector-effect":"non-scaling-stroke","pointer-events":"none"}));
   }
+  orderBadges(v,rooms,font);
   return v;
 }
 // Overview: the same live map plus room chips and one primary action.
@@ -411,7 +425,7 @@ async function loadEstimate(){
  const n=$("ov-estimate");if(!n)return;
  const key=current.provider+"|"+(current.state?.status||"")+"|"+[...selected].sort().join(",");
  if(key===estimateKey||estimateBusy)return;estimateKey=key;
- if(!current.provider||current.provider==="none"||["cleaning","paused","returning"].includes(current.state?.status)){n.textContent="";return}
+ if(!current.provider||current.provider==="none"||["cleaning","paused","returning","servicing"].includes(current.state?.status)){n.textContent="";return}
  estimateBusy=true;
  try{const r=await api("/api/analytics/estimate?rooms="+encodeURIComponent([...selected].join(",")));
   n.textContent=r.available?"Обычно ≈ "+formatDuration(r.minutes*60)+" · оценка по "+r.sessions_used+" "+(r.method==="sum_of_rooms"?"уборкам этих комнат по отдельности":"прошлым уборкам"):"";
@@ -476,9 +490,9 @@ function paintOverlay(stack){
   const cx=r.polygon.reduce((a,p)=>a+p[0],0)/r.polygon.length,cy=r.polygon.reduce((a,p)=>a+p[1],0)/r.polygon.length;
   v.append(poly,svg("text",{x:cx,y:cy,"text-anchor":"middle",style:"font-size:"+font+"px;stroke-width:"+(font/5)+"px","pointer-events":"none"},r.name));
  }
- stack.append(v);
+ orderBadges(v,d.rooms,font);stack.append(v);
 }
-function syncOverlay(){document.querySelectorAll(".map-stack svg.room-overlay polygon").forEach(p=>{const on=selected.has(p.dataset.room);p.classList.toggle("selected",on);p.setAttribute("aria-pressed",String(on))});if(overlay.rev!==mapData.revision)loadOverlay()}
+function syncOverlay(){document.querySelectorAll(".map-stack svg.room-overlay polygon").forEach(p=>{const on=selected.has(p.dataset.room);p.classList.toggle("selected",on);p.setAttribute("aria-pressed",String(on))});if(overlay.data?.available){const [,,w,h]=overlay.data.view_box;document.querySelectorAll(".map-stack svg.room-overlay").forEach(v=>orderBadges(v,overlay.data.rooms,Math.max(w,h)/38))}if(overlay.rev!==mapData.revision)loadOverlay()}
 function mapImage(dest,compact){
  const img=new Image();img.alt="Карта робота";img.decoding="async";
  img.addEventListener("load",()=>{if(img.naturalWidth>1){const stack=el("div",undefined,"map-stack");stack.append(img);dest.replaceChildren(stack);paintOverlay(stack);loadOverlay()}else dest.replaceChildren(mapEmpty("missing",compact))});
@@ -512,7 +526,7 @@ function mapEmpty(kind,compact){
 const dismissNotice=()=>{$("notice").textContent="";$("notice").classList.remove("error")};
 $("notice").addEventListener("click",dismissNotice);
 $("notice").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "||e.key==="Escape"){e.preventDefault();dismissNotice()}});
-async function loadMap(){if(mapLoading)return;mapLoading=true;try{const m=await api("/api/map");if(mapRevision!==null&&(mapRevision!==m.revision||mapData.source_frame!==m.source_frame)){selected.clear();$("map-raw-overlay").checked=false}mapRevision=m.revision;mapData=m;selected=new Set([...selected].filter(id=>m.rooms?.some(r=>r.id===id&&r.cleanable!==false)));renderMap()}catch(e){mapData.stale=true;renderMap();notify(e.message,true)}finally{mapLoading=false}}
+async function loadMap(){if(mapLoading)return;mapLoading=true;try{const m=await api("/api/map");if(mapRevision!==null&&(mapRevision!==m.revision||mapData.source_frame!==m.source_frame)){selected.clear();$("map-raw-overlay").checked=false}mapRevision=m.revision;mapData=m;selected=new Set([...selected].filter(id=>m.rooms?.some(r=>r.id===id&&r.cleanable!==false)));renderMap()}catch(e){mapData.stale=true;renderMap();notify(e.message,true)}finally{mapLoading=false;document.dispatchEvent(new Event("vacuum:map"))}}
 // 24-hour time field independent of the browser locale (native time inputs show AM/PM in en-US).
 function normTime(v){const d=String(v).replace(/\D/g,"").slice(0,4);if(!d)return "";const h=d.length<=2?d:d.length===3?d.slice(0,1):d.slice(0,2),m=d.length<=2?"00":d.slice(-2);const H=Number(h),M=Number(m);return H<=23&&M<=59?String(H).padStart(2,"0")+":"+String(M).padStart(2,"0"):null}
 function time24(input){
@@ -546,10 +560,10 @@ async function loadSchedules(){
 }
 async function loadPresets(){const rows=await api("/api/presets");rowsOrEmpty("presets",rows.map(r=>{const p=JSON.parse(r.data),act=p.rooms.length?"rooms":"start",b=el("button","Запустить");b.dataset.presetRun=act;b.disabled=!can(act);b.addEventListener("click",()=>send(act,{...(p.rooms.length?{rooms:p.rooms,revision:p.revision}:{}),...(p.mode==null?{}:{mode:p.mode})}));const wrap=el("div");wrap.append(b,delButton("/api/presets/"+r.id,loadPresets,r.name));return item(r.name,(p.rooms.length?p.rooms.map(roomName).join(", "):"Весь дом")+" · "+(p.mode==null?"текущий режим":I18N.modes[p.mode]),wrap)}),"Пока пусто — сохраните выбор комнат.")}
 async function loadNotes(){const rows=await api("/api/maintenance");rowsOrEmpty("notes",rows.map(r=>item(r.text,date(r.at),delButton("/api/maintenance/"+r.id,loadNotes,r.text))),"Записей пока нет — отметьте замену выше.")}
-const subtitles={overview:"Состояние робота, быстрый запуск и последние события",map:"Выбор комнат и уборка по карте робота",control:"Ручное движение, уборка, мытьё и настройки робота — по вкладкам",dock:"Станция OMNI: обслуживание, датчики и уход",missions:"Сложные задания, которые робот выполняет сам: пересканирование, несколько проходов, уборка с проверкой",composer:"Своя очерёдность: например, сначала кухня пылесосом, затем ванная с мытьём",studio:"Любимые уборки в одно нажатие и команды словами",automation:"Запуск по условию: «в 9:00, если робот на станции и заряд выше 50%»",schedule:"Регулярная уборка всего дома в выбранные дни и время",mapstudio:"Пересканирование квартиры, точный план, мебель, покрытие и маршруты",analytics:"Заряд и активность робота по дням",history:"Журнал команд и событий",maintenance:"Записи о замене расходников и уходе",diagnostics:"Проверка связи с роботом по шагам и что делать, если она пропала",settings:"Интерфейс, подключение, резервные копии"};
+const subtitles={overview:"Карта, выбор комнат и текущая уборка",recipes:"Готовые уборки: комнаты, порядок и настройки",plans:"Уборка сама: по времени, когда никого нет дома или давно не убирали",robot:"Проверка возможностей и настройки самого робота",map:"Выбор комнат и уборка по карте робота",control:"Ручное движение, уборка, мытьё и настройки робота — по вкладкам",dock:"Станция OMNI: обслуживание, датчики и уход",missions:"Сложные задания, которые робот выполняет сам: пересканирование, несколько проходов, уборка с проверкой",composer:"Своя очерёдность: например, сначала кухня пылесосом, затем ванная с мытьём",studio:"Любимые уборки в одно нажатие и команды словами",automation:"Запуск по условию: «в 9:00, если робот на станции и заряд выше 50%»",schedule:"Регулярная уборка всего дома в выбранные дни и время",mapstudio:"Пересканирование квартиры, точный план, мебель, покрытие и маршруты",analytics:"Заряд и активность робота по дням",history:"Журнал команд и событий",maintenance:"Записи о замене расходников и уходе",diagnostics:"Проверка связи с роботом по шагам и что делать, если она пропала",settings:"Интерфейс, подключение, резервные копии"};
 async function navigate(){const previous=page;const hash=location.hash.slice(1);page=/^[a-z]+$/.test(hash)&&document.getElementById(hash)?.classList.contains("page")?hash:"overview";
  if(!document.getElementById(page)?.classList.contains("page"))page="overview";
- document.querySelectorAll(".page").forEach(p=>p.hidden=p.id!==page);document.querySelectorAll("nav a").forEach(a=>{if(a.hash==="#"+page){a.setAttribute("aria-current","page");setText("page-title",a.querySelector("span").textContent);setText("page-subtitle",subtitles[page]||"")}else a.removeAttribute("aria-current")});
+ document.querySelectorAll(".page").forEach(p=>p.hidden=p.id!==page);document.querySelectorAll("#nav a").forEach(a=>{if(a.hash==="#"+page){a.setAttribute("aria-current","page");setText("page-title",a.querySelector("span").textContent);setText("page-subtitle",subtitles[page]||"")}else a.removeAttribute("aria-current")});
  {const h=new Date().getHours(),g=$("greeting");g.hidden=page!=="overview";g.textContent=h<5?"Доброй ночи":h<12?"Доброе утро":h<18?"Добрый день":"Добрый вечер"}$("sidebar").classList.remove("open");$("menu-toggle").setAttribute("aria-expanded","false");
  if(previous==="studio"&&page!=="studio")studioIntent.clear();
  if(previous==="control"&&page!=="control")window.remoteControl?.leave();
@@ -574,6 +588,7 @@ function chosenMode(){
 }
 function startSelection(){
  if(!selected.size&&window.here?.away())return window.here.start();
+ if(window.clean?.custom())return window.clean.start();
  if(selected.size&&mapData.stale)return notify("Карта устарела. Обновите её перед запуском.",true);
  const mode=chosenMode(),args=mode===null?{}:{mode};
  return selected.size?send("rooms",{...args,rooms:[...selected],revision:mapData.revision}):send("start",args);

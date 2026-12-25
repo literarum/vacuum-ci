@@ -11,7 +11,7 @@ from contextlib import contextmanager
 
 ROOT=Path(__file__).resolve().parent.parent
 # script → (provider, fake Home Assistant: False | True (on the network) | "built-in")
-SCRIPTS={"browser_release_check.py":("simulator",False),"browser_stop_check.py":("simulator",False),"browser_program_check.py":("simulator",False),"browser_modes_check.py":("simulator",False),"browser_feedback_check.py":("simulator",False),"browser_notify_check.py":("simulator",False),"browser_voice_check.py":("simulator",False),"browser_resources_check.py":("simulator",False),"browser_check.py":("simulator",False),"browser_v019_check.py":("simulator",False),"browser_v020_check.py":("simulator",False),"browser_a11y_check.py":("simulator",False),
+SCRIPTS={"browser_v054_check.py":("simulator",False),"browser_release_check.py":("simulator",False),"browser_stop_check.py":("simulator",False),"browser_program_check.py":("simulator",False),"browser_modes_check.py":("simulator",False),"browser_feedback_check.py":("simulator",False),"browser_notify_check.py":("simulator",False),"browser_voice_check.py":("simulator",False),"browser_resources_check.py":("simulator",False),"browser_check.py":("simulator",False),"browser_v019_check.py":("simulator",False),"browser_v020_check.py":("simulator",False),"browser_a11y_check.py":("simulator",False),
          "browser_none_check.py":("",False),"browser_setup_check.py":("",True),
          "browser_account_check.py":("","built-in"),"browser_devices_check.py":("simulator",False),
          "browser_quit_check.py":("simulator",False),"browser_v037_check.py":("simulator",False),"browser_v038_check.py":("simulator",False),"browser_v040_check.py":("simulator",False),
