@@ -6,6 +6,7 @@ rooms were not cleaned for N days; a Home Assistant state holds for some minutes
 Every decision, also «not now», is written down with its reason. A plan fires at most once a day
 unless it says otherwise; it is claimed in the ledger before anything is sent, so a restart never
 repeats it. Quiet hours and other tasks of the robot are respected exactly as before."""
+import logging
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -17,12 +18,19 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from . import quiet, recipes
 from .commands import Command
+from .providers import ProviderError
 from .senses import ENTITY
 
 router = APIRouter(prefix="/api/plans")
+log = logging.getLogger("vacuum")
 HHMM = r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
 MARGIN = 1.15            # «закончить к»: the estimate plus 15 % and five minutes
 TRIES = 3; TRY_EVERY = 900
+LATE = 1800              # a start this late still happens (the computer slept, a slow answer), later it is only reported
+LATE_STRICT = 120        # the same for a plan that must not be tried again
+QUIET_LIMIT = 12 * 3600  # quiet hours are waited out this long, as for the old schedules
+QUIET = "Жду: закончатся тихие часы"
+OFF = "Vacuum в это время не работал: компьютер спал или был выключен"
 
 
 class Condition(BaseModel):
@@ -129,32 +137,53 @@ def overdue_rooms(e, p):
     return [r for r in freshness(e) if (wanted is None or r["id"] in wanted) and r["days"] is not None and r["days"] >= p.when.days]
 
 
-def due(e, p, armed, now):
-    """(does the trigger hold now, does it re-arm the plan)."""
+def late(p): return LATE if p.catch_up and p.action == "clean" else LATE_STRICT
+
+
+def slot(p):
+    """The ledger number of a clock start: the same day at another time is another start."""
+    h, m = map(int, p.when.at.split(":")); return 1000 + h * 60 + m
+
+
+def timed(e, p, now, before=0.0):
+    """The clock start that holds now as (day, start), or None. `before` looks back further than the plan's own limit."""
+    local = now.astimezone(ZoneInfo(p.timezone))
+    for shift in (1, 0, -1):                           # «закончить к 00:30» starts the evening before; 23:50 may start at 00:05
+        day = local.date() + timedelta(days=shift)
+        if day.weekday() not in p.weekdays: continue
+        h, m = map(int, p.when.at.split(":"))
+        # Without an estimate «закончить к» cannot start; at its own time that is said (see one()).
+        start = moment(e, p, day) or datetime(day.year, day.month, day.day, h, m, tzinfo=ZoneInfo(p.timezone))
+        ago = (now - start.astimezone(timezone.utc)).total_seconds()
+        if 0 <= ago < max(late(p), before): return day, start
+    return None
+
+
+def due(e, p, now):
+    """(does the trigger hold now, what happens to the arming: True, False or None — nothing)."""
     local = now.astimezone(ZoneInfo(p.timezone)); w = p.when
-    if w.kind in ("time", "finish_by"):
-        for shift in (0, 1):                       # «закончить к 00:30» starts the evening before
-            day = local.date() + timedelta(days=shift)
-            if day.weekday() not in p.weekdays or (shift and w.kind == "time"): continue
-            start = moment(e, p, day)
-            if start and start.strftime("%Y%m%d%H%M") == local.strftime("%Y%m%d%H%M"): return True, True
-        return False, True
-    if local.weekday() not in p.weekdays or not in_window(w, local): return False, False
-    s = e.senses
+    if w.kind in ("time", "finish_by"): return timed(e, p, now) is not None, None
+    s = e.senses; allowed = local.weekday() in p.weekdays and in_window(w, local)
+    # Arming follows the home at any hour: people come back outside the window too.
     if w.kind == "away":
         a = s.away()
-        if not a: return False, a is False
-        return time.time() - (s.away_since() or time.time()) >= (w.minutes if w.minutes is not None else 10) * 60, False
-    if w.kind == "arrive": a = s.away(); return a is False, a is True
-    if w.kind == "overdue": return bool(overdue_rooms(e, p)), True
+        if not a: return False, True if a is False else None
+        return allowed and time.time() - (s.away_since() or time.time()) >= (w.minutes if w.minutes is not None else 10) * 60, None
+    if w.kind == "arrive":
+        a = s.away()
+        if a is not False: return False, True if a else None
+        return allowed, None if allowed else False              # came back outside the window: that return is over
+    if w.kind == "overdue": return allowed and bool(overdue_rooms(e, p)), None
     ok = s.compare(w.sensor.entity, w.sensor.op, w.sensor.value)
-    if not ok: e.plans.held.pop(id(w), None); return False, ok is False
-    return True, False
+    return (True, None) if ok and allowed else (False, True if ok is False else None)
 
 
 def blockers(e, p, now, manual=False):
     """(reason, does waiting help). None when the plan may act."""
     s = e.senses
+    if p.when.kind == "away" and not manual:
+        a = s.away()
+        if not a: return ("кто-то уже вернулся", False) if a is False else ("неизвестно, есть ли кто-то дома", True)
     if p.nobody_home and s.away() is not True: return ("дома кто-то есть" if s.away() is False else "неизвестно, есть ли кто-то дома"), True
     for c in p.only_if:
         ok = s.compare(c.entity, c.op, c.value)
@@ -188,7 +217,8 @@ class Plans:
             if p.action == "clean":
                 r = recipes.get(e, p.recipe)
                 if p.when.kind == "overdue" and not r.whole and r.rooms:     # only what is really overdue
-                    late = {x["id"] for x in overdue_rooms(e, p)}; r = r.model_copy(update={"rooms": [x for x in r.rooms if x.id in late]})
+                    left = {x["id"] for x in overdue_rooms(e, p)}; r = r.model_copy(update={"rooms": [x for x in r.rooms if x.id in left]})
+                    if not r.rooms and not r.zones: return "skipped", "Пропущено: эти комнаты уже убраны"
                 await recipes.launch_locked(e, p.recipe, key, source="plan", recipe=r)
                 return "done", "Запущено: " + r.name
             row = await e.run_locked(Command(action=p.action, key=key))
@@ -201,40 +231,77 @@ class Plans:
         e.senses.watch = {c.entity for _, p, _ in items if p.enabled for c in p.only_if + ([p.when.sensor] if p.when.sensor else [])}
         await e.senses.refresh()
         async with e.lock:
+            self.missed(items, now)
             for pid, p, armed in items:
                 if not p.enabled: continue
+                # One plan's trouble must not cost the others their minute.
                 try: await self.one(pid, p, armed, now)
                 except HTTPException as exc: e.db.event("plan", {"name": p.name, "result": "Не выполнено: " + str(exc.detail)})
+                except (ProviderError, OSError, ValueError, TypeError, KeyError) as exc:
+                    log.warning("plan: %s", type(exc).__name__); e.db.event("plan", {"name": p.name, "result": "Не выполнено: внутренняя ошибка, подробности в журнале Vacuum"})
+
+    def missed(self, items, now):
+        """What the clock wanted while Vacuum was off: said, not run hours later."""
+        e = self.e; t = now.timestamp(); rows = e.db.rows("SELECT value FROM metadata WHERE key='plans_seen'")
+        try: seen = float(rows[0]["value"]) if rows else t
+        except (TypeError, ValueError): seen = t
+        e.db.write("INSERT OR REPLACE INTO metadata VALUES('plans_seen',?)", (str(t),))
+        if not LATE_STRICT < t - seen: return
+        for pid, p, _ in items:
+            if not p.enabled or p.when.kind not in ("time", "finish_by"): continue
+            hit = timed(e, p, now, min(t - seen, 86400))
+            if not hit or (now - hit[1].astimezone(timezone.utc)).total_seconds() < late(p) or hit[1].timestamp() <= seen or self.claimed(pid, p, hit): continue
+            e.db.write("INSERT OR IGNORE INTO plan_runs(plan,day,slot,at,status,result) VALUES(?,?,?,?,?,?)", (pid, hit[0].isoformat(), slot(p), t, "skipped", "Пропущено: " + OFF))
+            e.db.event("plan", {"name": p.name, "result": "Пропущено: " + OFF})
+
+    def claimed(self, pid, p, hit):
+        return bool(self.e.db.rows("SELECT 1 FROM plan_runs WHERE plan=? AND ((day=? AND slot=?) OR at BETWEEN ? AND ?) LIMIT 1", (pid, hit[0].isoformat(), slot(p), hit[1].timestamp(), hit[1].timestamp() + 86400)))
 
     async def one(self, pid, p, armed, now):
         e = self.e; day = now.astimezone(ZoneInfo(p.timezone)).date().isoformat(); t = now.timestamp()
         wait = e.db.rows("SELECT * FROM plan_runs WHERE plan=? AND status='waiting' ORDER BY id DESC LIMIT 1", (pid,))
         if wait:
-            w = wait[0]
-            if t - w["at"] < TRY_EVERY * w["tries"]: return
+            w = wait[0]; silent = w["result"] == QUIET; age = t - w["at"]
+            if silent and quiet.active(e.db, now) and quiet.settings(e.db).defer:
+                if age > QUIET_LIMIT: await self.finish(w["id"], pid, p, ("тихие часы длились дольше 12 часов", False), f"plan-{w['id']}")
+                return
+            if age > (QUIET_LIMIT if silent else TRY_EVERY * TRIES + LATE): await self.finish(w["id"], pid, p, (OFF, False), f"plan-{w['id']}"); return
+            if not silent and age < TRY_EVERY * w["tries"]: return
             why = blockers(e, p, now)
+            if silent and why and why[1]:            # quiet hours are over, something else is in the way: the usual tries begin
+                e.db.write("UPDATE plan_runs SET at=?,tries=1,result=? WHERE id=?", (t, "Жду: " + why[0], w["id"])); return
+            if why and why[0] == "тихие часы" and why[1]: e.db.write("UPDATE plan_runs SET result=? WHERE id=?", (QUIET, w["id"])); return
             if why and why[1] and w["tries"] < TRIES:
                 e.db.write("UPDATE plan_runs SET tries=tries+1,result=? WHERE id=?", ("Жду: " + why[0], w["id"])); return
             await self.finish(w["id"], pid, p, why, f"plan-{w['id']}"); return
-        hold, rearm = due(e, p, armed, now)
+        hold, rearm = due(e, p, now)
         if p.when.kind == "sensor" and hold and p.when.minutes:
             since = self.held.setdefault(pid, t); hold = t - since >= p.when.minutes * 60
             if not hold: return
         elif not hold: self.held.pop(pid, None)
         if not hold:
-            if rearm and not armed: e.db.write("UPDATE plans SET armed=1 WHERE id=?", (pid,))
+            if rearm is not None and rearm != armed: e.db.write("UPDATE plans SET armed=? WHERE id=?", (int(rearm), pid))
             return
         if not armed and p.when.kind not in ("time", "finish_by", "overdue"): return
-        rows = e.db.rows("SELECT slot,at FROM plan_runs WHERE plan=? AND day=? ORDER BY slot DESC", (pid, day))
-        if len(rows) >= (1 if p.when.kind in ("time", "finish_by", "overdue") else p.per_day): return
+        why = None
+        if p.when.kind in ("time", "finish_by"):
+            hit = timed(e, p, now)
+            if self.claimed(pid, p, hit): return
+            day, number = hit[0].isoformat(), slot(p)
+            if p.when.kind == "finish_by" and duration(e, p)[0] is None: why = (duration(e, p)[1], False)
+        else:
+            rows = e.db.rows("SELECT slot FROM plan_runs WHERE plan=? AND day=? AND slot<1000 ORDER BY slot DESC", (pid, day))
+            if len(rows) >= (1 if p.when.kind == "overdue" else p.per_day): return
+            number = rows[0]["slot"] + 1 if rows else 0
         # Claimed before anything is sent.
-        e.db.write("INSERT INTO plan_runs(plan,day,slot,at,status,result) VALUES(?,?,?,?,?,?)", (pid, day, len(rows), t, "uncertain", "Прервано до результата"))
-        run = e.db.rows("SELECT id FROM plan_runs WHERE plan=? AND day=? AND slot=?", (pid, day, len(rows)))[0]["id"]
+        e.db.write("INSERT INTO plan_runs(plan,day,slot,at,status,result) VALUES(?,?,?,?,?,?)", (pid, day, number, t, "uncertain", "Прервано до результата"))
+        run = e.db.rows("SELECT id FROM plan_runs WHERE plan=? AND day=? AND slot=?", (pid, day, number))[0]["id"]
         e.db.write("UPDATE plans SET armed=0 WHERE id=?", (pid,))
-        why = blockers(e, p, now)
-        if why and why[1] and p.catch_up and p.action == "clean":
-            e.db.write("UPDATE plan_runs SET status='waiting',result=? WHERE id=?", ("Жду: " + why[0], run))
-            e.db.event("plan", {"name": p.name, "result": "Отложено: " + why[0] + ". Попробую ещё через 15 минут"}); return
+        why = why or blockers(e, p, now)
+        silent = bool(why and why[0] == "тихие часы" and why[1])          # «запуск после окончания» is the person's own setting
+        if why and why[1] and (p.catch_up or silent) and p.action == "clean":
+            e.db.write("UPDATE plan_runs SET status='waiting',result=? WHERE id=?", (QUIET if silent else "Жду: " + why[0], run))
+            e.db.event("plan", {"name": p.name, "result": "Отложено: " + why[0] + (". Запущу, когда они закончатся" if silent else ". Попробую ещё через 15 минут")}); return
         await self.finish(run, pid, p, why, f"plan-{run}")
 
     async def finish(self, run, pid, p, why, key):
@@ -308,13 +375,52 @@ async def create(p: Plan, req: Request):
 def arm(e, p, pid):
     """A plan saved while its trigger already holds waits for the next time: nobody expects the robot
     to leave at the press of «Сохранить»."""
-    now = datetime.now(timezone.utc); hold, _ = due(e, p, True, now)
+    now = datetime.now(timezone.utc); hold, _ = due(e, p, now)
     if hold or p.when.kind == "sensor" and e.senses.compare(p.when.sensor.entity, p.when.sensor.op, p.when.sensor.value):
         if p.when.kind in ("time", "finish_by"):
-            e.db.write("INSERT OR IGNORE INTO plan_runs(plan,day,slot,at,status,result) VALUES(?,?,0,?,?,?)", (pid, now.astimezone(ZoneInfo(p.timezone)).date().isoformat(), now.timestamp(), "skipped", "Сохранено в эту же минуту — первый запуск в следующий раз"))
+            hit = timed(e, p, now)
+            if p.enabled: e.db.write("INSERT OR IGNORE INTO plan_runs(plan,day,slot,at,status,result) VALUES(?,?,?,?,?,?)", (pid, hit[0].isoformat(), slot(p), now.timestamp(), "skipped", "Сохранено, когда время уже наступило, — первый запуск в следующий раз"))
         return 0
     if p.when.kind == "away" and e.senses.away(): return 0
     return 1
+
+
+def trigger(e, p, now):
+    """What the plan waits for, in words, and whether it holds now."""
+    w = p.when; hold, _ = due(e, p, now); local = now.astimezone(ZoneInfo(p.timezone))
+    if w.kind in ("time", "finish_by"):
+        starts = [moment(e, p, local.date() + timedelta(days=i)) for i in range(9) if (local.date() + timedelta(days=i)).weekday() in p.weekdays]
+        nxt = next((x for x in starts if x and x > now), None)
+        return hold, "Время ещё не наступило" + ("; следующий запуск " + nxt.strftime("%d.%m в %H:%M") if nxt else "")
+    if local.weekday() not in p.weekdays: return False, "Сегодня этот план не работает: день недели не выбран"
+    if not in_window(w, local): return False, f"Сейчас не его время: план работает с {w.since} до {w.until}"
+    if w.kind in ("away", "arrive"):
+        a = e.senses.away()
+        if a is None: return False, "Неизвестно, есть ли кто-то дома"
+        if w.kind == "arrive": return False, "Ждёт, пока кто-то вернётся" if a else "Сработает, когда все уйдут и кто-то вернётся"
+        return hold, "Дома никого, но нужное время ещё не прошло" if a else "Дома кто-то есть"
+    if w.kind == "overdue": return hold, f"Ни одна комната не ждёт уборки {w.days} дн. или дольше. Комнаты, которых Vacuum ещё не убирал, не считаются"
+    s = e.senses.state(w.sensor.entity)
+    return hold, f"Датчик {w.sensor.entity} недоступен" if s is None else f"Датчик {w.sensor.entity} сейчас «{s}»"
+
+
+@router.get("/{pid}/why")
+async def why_not(pid: str, req: Request):
+    """«Почему не сейчас?»: the same checks the plan itself makes, without starting anything."""
+    e = engine(req); now = datetime.now(timezone.utc); out = []
+    item = next(((p, armed) for i, p, armed in load(e.db) if i == pid), None)
+    if not item: raise HTTPException(404, "Plan not found")
+    p, armed = item; hold, text = trigger(e, p, now); rows = e.db.rows("SELECT status,result FROM plan_runs WHERE plan=? AND day=? AND slot<1000", (pid, now.astimezone(ZoneInfo(p.timezone)).date().isoformat()))
+    if not p.enabled: out.append("План выключен")
+    if not hold: out.append(text)
+    elif not armed and p.when.kind in ("away", "arrive", "sensor"): out.append("Уже сработал на это событие и ждёт следующего")
+    elif p.when.kind not in ("time", "finish_by") and len(rows) >= (1 if p.when.kind == "overdue" else p.per_day): out.append("Сегодня уже сработал столько раз, сколько разрешено")
+    stop = blockers(e, p, now, manual=True)          # who is at home is already said by the trigger
+    if stop: out.append(stop[0][0].upper() + stop[0][1:])
+    if p.action == "clean":
+        try: out += recipes.problems(e, recipes.get(e, p.recipe))
+        except HTTPException: pass
+    return {"holds": hold, "reasons": list(dict.fromkeys(out)), "text": "Ничего не мешает: план сработает при ближайшей проверке" if not out else ". ".join(x.rstrip(".") for x in dict.fromkeys(out)) + "."}
 
 
 @router.put("/{pid}")

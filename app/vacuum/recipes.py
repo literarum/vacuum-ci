@@ -31,6 +31,7 @@ class How(BaseModel):
 
 class RoomPart(How):
     id: str = Field(min_length=1, max_length=80)
+    name: str | None = Field(default=None, max_length=120)      # as it was on the map when saved: a rebuilt map renumbers rooms
 
 
 class ZonePart(How):
@@ -107,19 +108,41 @@ def estimate(e, r):
     return e.visits.estimate(items) if items else None
 
 
+def on_map(e, rooms=None): return {str(x["id"]): x.get("name") or "" for x in (rooms if rooms is not None else (e.map_data or {}).get("rooms") or [])}
+
+
+def named(e, r):
+    """Remember what every room is called now."""
+    names = on_map(e); return r.model_copy(update={"rooms": [p.model_copy(update={"name": names.get(p.id) or p.name}) for p in r.rooms]})
+
+
+def follow_names(e, r, rooms=None):
+    """After a new scan of the home the robot numbers its rooms anew: «Кухня» was 1 and is 4 now. A room whose
+    remembered name stands on exactly one other room is followed there; anything less clear stays for problems()."""
+    names = on_map(e, rooms); parts = []
+    if not names or not any(p.name for p in r.rooms): return r
+    for p in r.rooms:
+        same = [i for i, n in names.items() if n == p.name] if p.name and names.get(p.id) != p.name else []
+        parts.append(p.model_copy(update={"id": same[0]}) if len(same) == 1 else p)
+    return r.model_copy(update={"rooms": parts}) if len({p.id for p in parts}) == len(parts) else r
+
+
 def get(e, id):
     if id == WHOLE: return Recipe(name="Весь дом", whole=True)
     rows = e.db.rows("SELECT data FROM recipes WHERE id=?", (id,))
     if not rows: raise HTTPException(404, "Recipe not found")
-    return Recipe.model_validate_json(rows[0]["data"])
+    try: return follow_names(e, Recipe.model_validate_json(rows[0]["data"]))
+    except ValueError: raise HTTPException(409, "Эта уборка повреждена — создайте её заново") from None
 
 
 def problems(e, r, rooms=None):
     """Why this recipe cannot run on this robot and map now (plain words, [] when it can)."""
     out = []; caps = e.caps or {}
     ids = {str(x["id"]) for x in (rooms if rooms is not None else (e.map_data or {}).get("rooms") or []) if x.get("cleanable", True)}
-    missing = [p.id for p in r.rooms if p.id not in ids]
+    missing = [p.name or p.id for p in r.rooms if p.id not in ids]
     if missing: out.append("На карте робота нет комнат: " + ", ".join(missing) + ". Карта изменилась — откройте уборку и выберите комнаты заново.")
+    names = on_map(e, rooms); moved = [f"«{p.name}» теперь «{names[p.id]}»" for p in r.rooms if p.name and names.get(p.id) and names[p.id] != p.name]
+    if moved: out.append("Комнаты на карте изменились: " + ", ".join(moved) + ". Откройте уборку, проверьте комнаты и сохраните её.")
     if r.rooms and "rooms" not in caps: out.append("Это подключение не умеет убирать отдельные комнаты.")
     if r.zones and "zone" not in caps: out.append("Это подключение не умеет убирать зоны.")
     if r.whole and "start" not in caps: out.append("Это подключение не умеет запускать уборку.")
@@ -148,21 +171,24 @@ async def launch_locked(e, id, key, source="recipe", recipe=None):
         except ProviderError: raise HTTPException(409, "Проверьте карту и доступность выбранных комнат.") from None
         rooms = m.get("rooms") or []
         if m.get("stale"): raise HTTPException(409, "Проверьте карту и доступность выбранных комнат.")
-        binding = e.workflows.map_binding(m)
+        binding = e.workflows.map_binding(m); r = follow_names(e, r, rooms)
     why = problems(e, r, rooms)
     if why: raise HTTPException(409, " ".join(why))
     options = st.get("mode_options"); modes = {s.get("mode") for s in compile_recipe(r)} - {None}
     if options is not None and not modes <= set(options): raise HTTPException(409, "Робот не поддерживает выбранный режим. Выберите другой режим уборки.")
     plan = {"room_map": binding, "min_battery": r.min_battery, "steps": compile_recipe(r, e.passport.verified("room_matrix")),
             "recipe": id, "skip_busy": r.skip_busy, "names": {str(x["id"]): x.get("name") or str(x["id"]) for x in rooms}, "memory": {}, "source": source}
-    return e.workflows.start_plan(wid, r.name, plan, key)
+    run = e.workflows.start_plan(wid, r.name, plan, key)
+    if recipe is None and any(not p.name for p in r.rooms):        # saved before names were remembered (v0.54)
+        e.map_data = m; e.db.write("UPDATE recipes SET data=? WHERE id=?", (named(e, r).model_dump_json(), id))
+    return run
 
 
 def listing(e):
     rows = e.db.rows("SELECT * FROM recipes ORDER BY position,name,id"); out = []
     last = {r["workflow_id"]: r for r in e.db.rows("SELECT workflow_id,status,detail,MAX(created_at) AS created_at FROM workflow_runs WHERE workflow_id LIKE 'recipe-%' GROUP BY workflow_id")}
     for row in rows:
-        try: r = Recipe.model_validate_json(row["data"])
+        try: r = follow_names(e, Recipe.model_validate_json(row["data"]))
         except ValueError: continue
         run = last.get("recipe-" + row["id"])
         out.append({"id": row["id"], **r.model_dump(), "estimate": estimate(e, r), "problems": problems(e, r) if e.caps and e.last_map > 0 else [],
@@ -252,7 +278,7 @@ async def index(req: Request):
 async def create(r: Recipe, req: Request):
     e = engine(req)
     if e.db.rows("SELECT COUNT(*) AS n FROM recipes")[0]["n"] >= 100: raise HTTPException(409, "Recipe limit reached")
-    id = uuid.uuid4().hex
+    id = uuid.uuid4().hex; r = named(e, r)
     e.db.write("INSERT INTO recipes VALUES(?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM recipes))", (id, r.name, r.model_dump_json()))
     return {"id": id}
 
@@ -274,6 +300,7 @@ async def run_now(b: Now, req: Request):
 async def update(id: str, r: Recipe, req: Request):
     e = engine(req)
     if not e.db.rows("SELECT 1 FROM recipes WHERE id=?", (id,)): raise HTTPException(404, "Recipe not found")
+    r = named(e, r)
     e.db.write("UPDATE recipes SET name=?,data=? WHERE id=?", (r.name, r.model_dump_json(), id))
     return {"ok": True}
 
@@ -331,7 +358,8 @@ async def retry(id: str, b: Launch, req: Request):
             how = {"passes": st.get("passes"), "power": st.get("power"), "water": st.get("water"), "mode": s.get("mode")}
             parts += [dict(x) for x in s["plan"]] if s.get("plan") else [{"id": r, **how} for r in s["rooms"]]
             if s.get("zone"): zones.append({"name": s.get("label") or "Зона", "rect": s["zone"], **how})
-        parts += [{"id": r} for r in plan.get("missed") or [] if r not in {p["id"] for p in parts}]
+        kept = plan.get("missed_how") or {}
+        parts += [{"id": r, **kept.get(r, {})} for r in plan.get("missed") or [] if r not in {p["id"] for p in parts}]
         if not (parts or zones or whole): raise HTTPException(409, "Несделанного не осталось")
         r = Recipe(name=rows[0]["name"][:60] + " — остаток", whole=whole and not (parts or zones), rooms=parts, zones=zones, min_battery=plan["min_battery"])
         return await launch_locked(e, "retry", b.key, recipe=r)

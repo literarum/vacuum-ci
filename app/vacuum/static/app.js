@@ -73,16 +73,16 @@ function can(action){return !blockedReason(action)}
 // undone (deleting, updating, taking over a running mission); starting a clean never asks, «Стоп»
 // is always one tap away. The button names the action; «Отмена» is the default and Esc cancels.
 const VERBS=/^(Удалить|Обновить|Вернуть|Завершить|Переключиться|Заменить|Отметить|Установить|Восстановить|Добавить|Разрешить|Отключить|Сбросить|Выйти|Очистить)/;
-function ask(text,{yes,danger}={}){
+function ask(text,{yes,danger,info}={}){
  if(typeof window.__vacuumAsk==="function")return Promise.resolve(!!window.__vacuumAsk(text));   // browser tests
  const verb=yes||(String(text).match(VERBS)||[])[1]||"Продолжить";
  const harmful=danger??/^(Удалить|Завершить|Сбросить|Очистить)/.test(verb);
  return new Promise(resolve=>{
   const d=$("ask-dialog"),y=$("ask-yes"),n=$("ask-no");
-  $("ask-text").textContent=String(text);y.textContent=verb;y.className=harmful?"danger":"primary";
+  $("ask-text").textContent=String(text);y.textContent=verb;y.className=harmful?"danger":"primary";n.hidden=!!info;
   const done=v=>{d.close();resolve(v)};
   y.onclick=()=>done(true);n.onclick=()=>done(false);d.oncancel=e=>{e.preventDefault();done(false)};
-  d.showModal();n.focus();
+  d.showModal();if(info)y.focus();else n.focus();
  });
 }
 window.ask=ask;

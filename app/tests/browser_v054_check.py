@@ -73,6 +73,13 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#plans-week').textContent.includes('После ужина')")
     page.click("#plan-new"); page.select_option("#plan-kind","away"); page.click("#plan-form button.primary")
     page.wait_for_function("!document.querySelector('#plan-dialog').open"); page.wait_for_function("document.querySelector('#plans').textContent.includes('Когда все ушли')")
+    # v0.55: how often an event plan may start is chosen, and every plan says why it does not start now.
+    card=page.locator("#plans-list article",has_text="Когда все ушли").first; card.get_by_role("button",name="Изменить").click(); page.wait_for_selector("#plan-dialog[open]")
+    assert page.locator("#plan-perday").is_visible(); page.fill("#plan-perday","2"); page.locator("#plan-form button.primary").click(); page.wait_for_function("!document.querySelector('#plan-dialog').open")
+    assert page.evaluate("fetch('/api/plans').then(r=>r.json()).then(d=>d.plans.some(p=>p.per_day===2))")
+    page.evaluate("window.__saved=window.__vacuumAsk;window.__vacuumAsk=undefined")
+    card.get_by_role("button",name="Почему не сейчас?").click(); page.wait_for_selector("#ask-dialog[open]"); assert "Дома кто-то есть" in page.locator("#ask-text").inner_text() and not page.locator("#ask-no").is_visible()
+    page.screenshot(path=str(out/"v055-why.png")); page.click("#ask-yes"); page.wait_for_function("!document.querySelector('#ask-dialog').open"); page.evaluate("window.__vacuumAsk=window.__saved")
     page.screenshot(path=str(out/"v054-plans.png")); print("plans: by time with a saved clean, when everyone left; the week shows them",flush=True)
 
     # 4. The robot's own zones: drawn on the map, read back, removed.

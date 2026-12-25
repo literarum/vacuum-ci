@@ -23,12 +23,13 @@
    head.append(el("h3",p.name),toggle(p.enabled,p.name+": включён",c=>save(p,{enabled:c.checked},c)));d.append(head,el("p",when(p),"recipe-what"));
    d.append(el("small",[p.action==="clean"?names()[p.recipe]||"Уборка удалена":ACTIONS[p.action],p.nobody_home?"только если никого нет дома":"",p.only_if.length?"условий: "+p.only_if.length:"",p.duration?.seconds?"длительность "+window.clean.minutes(p.duration.seconds)+" ("+p.duration.basis+")":""].filter(Boolean).join(" · ")));
    if(p.last)d.append(el("small",date(p.last.at*1000)+" — "+p.last.result,["skipped","failed"].includes(p.last.status)?"station-issue":""));
-   const a=el("div",undefined,"actions");a.append(btn("Изменить",()=>edit(p)),btn("Удалить",async()=>{if(!await ask("Удалить план «"+p.name+"»? Вернуть не получится."))return;try{await api("/api/plans/"+p.id,"DELETE");await load()}catch(e){notify(e.message,true)}},"danger"));
+   const a=el("div",undefined,"actions");a.append(btn("Почему не сейчас?",()=>why(p)),btn("Изменить",()=>edit(p)),btn("Удалить",async()=>{if(!await ask("Удалить план «"+p.name+"»? Вернуть не получится."))return;try{await api("/api/plans/"+p.id,"DELETE");await load()}catch(e){notify(e.message,true)}},"danger"));
    n.append(d,a);return n}):[el("p","Планов пока нет. Робот убирает, только когда вы его запускаете.","muted")]));
   week();
   $("plans-runs").replaceChildren(...(data.runs.length?data.runs.slice(0,25).map(r=>{const p=data.plans.find(x=>x.id===r.plan);return item((p?.name||"Удалённый план")+" · "+STATE[r.status],date(r.at*1000)+" — "+r.result)}):[el("p","Здесь появится каждое решение: запустил, отложил или пропустил — и почему.","muted")]));
   const old=data.week.some(w=>w.source==="schedule");$("plans-import").hidden=!old;
  }
+ async function why(p){try{const r=await api("/api/plans/"+p.id+"/why");await ask("«"+p.name+"». "+r.text,{yes:"Понятно",info:true})}catch(e){notify(e.message,true)}}
  function week(){
   const by={};for(const w of data.week)(by[w.utc.slice(0,0)+new Date(w.utc).toDateString()]||=[]).push(w);
   const cols=[];for(let i=0;i<7;i++){const day=new Date();day.setHours(12,0,0,0);day.setDate(day.getDate()+i);
@@ -83,7 +84,7 @@
   $("plan-title").textContent=p?"Изменить план":"Новый план";$("plan-error").textContent="";
   $("plan-recipe").replaceChildren(...Object.entries(names()).map(([v,t])=>new Option(t,v)));
   const w=p?.when||{kind:"time",at:"10:00",since:"08:00",until:"21:00"};
-  $("plan-name").value=p?.name||"";$("plan-kind").value=w.kind;$("plan-at").value=w.at||"10:00";$("plan-since").value=w.since;$("plan-until").value=w.until;$("plan-minutes").value=w.minutes??(w.kind==="away"?10:"");$("plan-days").value=w.days||3;
+  $("plan-name").value=p?.name||"";$("plan-kind").value=w.kind;$("plan-at").value=w.at||"10:00";$("plan-since").value=w.since;$("plan-until").value=w.until;$("plan-minutes").value=w.minutes??(w.kind==="away"?10:"");$("plan-days").value=w.days||3;$("plan-perday").value=p?.per_day||1;
   $("plan-sensor").value=w.sensor?.entity||"";$("plan-op").value=w.sensor?.op||"is";$("plan-value").value=w.sensor?.value||"on";
   $("plan-action").value=p?.action||"clean";$("plan-recipe").value=p?.recipe||preset.recipe||"whole";$("plan-nobody").checked=!!p?.nobody_home;$("plan-catch").checked=p?p.catch_up:true;
   for(const c of $("plan-weekdays").querySelectorAll("input"))c.checked=p?p.weekdays.includes(Number(c.value)):true;
@@ -98,7 +99,7 @@
   if(["away","finish_by","sensor"].includes(k)&&m!=="")w.minutes=Number(m);
   if(k==="overdue")w.days=Number(val("plan-days"));if(k==="sensor")w.sensor={entity:val("plan-sensor").trim(),op:val("plan-op"),value:val("plan-value").trim()};
   const action=val("plan-action"),recipe=action==="clean"?val("plan-recipe"):"whole";
-  const body={when:w,action,recipe,only_if:conditions,nobody_home:$("plan-nobody").checked,catch_up:$("plan-catch").checked,weekdays:[...$("plan-weekdays").querySelectorAll("input:checked")].map(x=>Number(x.value)),timezone:editing?.timezone||zone,enabled:editing?.enabled??true,per_day:editing?.per_day||1};
+  const body={when:w,action,recipe,only_if:conditions,nobody_home:$("plan-nobody").checked,catch_up:$("plan-catch").checked,weekdays:[...$("plan-weekdays").querySelectorAll("input:checked")].map(x=>Number(x.value)),timezone:editing?.timezone||zone,enabled:editing?.enabled??true,per_day:["away","arrive","sensor"].includes(k)?Number(val("plan-perday"))||1:1};
   body.name=val("plan-name").trim()||(action==="clean"?names()[recipe]:ACTIONS[action]).slice(0,80);
   if(!body.weekdays.length){$("plan-error").textContent="Выберите хотя бы один день недели.";return}
   try{await api("/api/plans"+(editing?"/"+editing.id:""),editing?"PUT":"POST",body);dialog.close();notify("План сохранён.");if(page!=="plans")location.hash="#plans";await load()}catch(x){$("plan-error").textContent=x.message}

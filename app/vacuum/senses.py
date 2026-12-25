@@ -42,6 +42,16 @@ class Presence(BaseModel):
     away: bool | None
 
 
+def home(entity, state):
+    """A person in another zone of Home Assistant has that zone's name as the state («Работа»): not home."""
+    kind = entity.split(".")[0]
+    if kind in ("person", "device_tracker"): return state == "home"
+    if kind in ("zone", "sensor", "input_number"):                        # how many people are there
+        try: return float(state) > 0
+        except ValueError: return state not in AWAY
+    return state not in AWAY
+
+
 class Senses:
     def __init__(self, e):
         self.e = e; self.values = {}; self.read_at = -1e9; self.watch = set()
@@ -81,7 +91,7 @@ class Senses:
         people = self.settings().people
         if people:
             states = [self.state(p) for p in people]
-            if any(s is not None and s not in AWAY for s in states): return False
+            if any(s is not None and home(p, s) for p, s in zip(people, states)): return False
             return None if any(s is None for s in states) else True
         m = self.manual()
         return m["away"] if m else None

@@ -131,6 +131,9 @@ class WorkflowManager:
             if now - step["waiting"] < self.BUSY_WAIT:
                 self.note(id, "Жду, пока освободится " + names(busy)); return False
             plan["missed"] = (plan.get("missed") or []) + busy
+            own = {p["id"]: {k: v for k, v in p.items() if k != "id"} for p in step.get("plan") or []}
+            plan.setdefault("missed_how", {}).update({x: own.get(x) or {**{k: v for k, v in (step.get("settings") or {}).items()}, "mode": step.get("mode")} for x in busy})
+            if step.get("plan"): step["plan"] = [p for p in step["plan"] if p["id"] not in busy]
             free = [x for x in step["rooms"] if x not in busy]
             plan.setdefault("notes", []).append("Не убрано, комната так и не освободилась: " + names(busy))
             if free: step["rooms"] = free; self.save_plan(id, plan); return False

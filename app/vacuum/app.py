@@ -328,7 +328,7 @@ class Engine:
         try:
             await self.p.execute(c.action,c.args)
             result="acknowledged"; detail="Provider accepted; physical result not proven"
-            if c.action in ("rooms","start"): self.visits.begin(c.args.get("rooms") or [],whole=c.action=="start",passes=c.args.get("count") or 1)
+            if c.action in ("rooms","start"): self.visits.begin(c.args.get("rooms") or [],whole=c.action=="start",passes={p["id"]:p.get("passes") or 1 for p in c.args["plan"]} if c.args.get("plan") else c.args.get("count") or 1)
             elif c.action in ("stop","dock"): self.visits.stop()
         except ControlRejected as exc:
             # v0.43: a refusal by the robot's firmware is said in its own words (firmware.py).
