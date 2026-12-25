@@ -576,7 +576,7 @@ async def gapfill_auto(e,r):
     gaps=(ctx.get("coverage") or {}).get("gaps") or []
     i=ctx.get("gap_i",0); run=ctx.get("zone_run")
     if run:
-        if status in RUNNING and not run.get("seen"):
+        if (status in RUNNING or e.ran_at>run["at"]) and not run.get("seen"):
             run["seen"]=True
         if not run.get("seen"):
             if now-run["at"]>START_GRACE: return note(e,r,"Автопилот остановлен: робот не начал дочистку пропуска за 3 минуты.",off=True)
@@ -718,7 +718,7 @@ async def doors_auto(e,r):
         ctx["door_run"]={"at":now,"seen":e.state.get("status") in RUNNING,"names":w["names"]}
         return note(e,r,f"Робот поехал доснимать {w['names']}…",event=False)
     run=ctx["door_run"]
-    if status in RUNNING: run["seen"]=True
+    if status in RUNNING or e.ran_at>run["at"]: run["seen"]=True
     if not run.get("seen") and now-run["at"]>START_GRACE:
         ctx.pop("door_run",None); ctx["door_done"]=True
         r["history"].append(dict(step=r["step"],at=stamp(),detail="Робот не начал досъёмку комнаты за 3 минуты — пропускаю"))
@@ -880,7 +880,7 @@ async def auto_one(e,r):
             # Nothing was dispatched by Vacuum (the connection cannot start it): watch for the run.
             run=ctx["run"]={"at":now,"seen":status in RUNNING,"external":True}
             save_progress(e,r,ctx,r["history"],r["step"],r["status"])
-        if status in RUNNING and not run.get("seen"):
+        if (status in RUNNING or e.ran_at>run["at"]) and not run.get("seen"):
             run["seen"]=True; ctx["auto_note"]="Робот убирает…"
             return save_progress(e,r,ctx,r["history"],r["step"],r["status"])
         if now-run["at"]>RUN_LIMIT:

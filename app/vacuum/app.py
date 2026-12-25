@@ -211,7 +211,7 @@ class Engine:
         self.refresh_hint=asyncio.Event(); self.ha_stream_connected=False; self.background=False
         # v0.36: "accepted" is not "done". After a movement command Vacuum watches the robot's
         # state; ha_log (set for the built-in Home Assistant) explains a silent rejection.
-        self.ha_log=None; self.outcome_tasks=set(); self.outcome_seconds=45; self.start_seconds=120
+        self.ha_log=None; self.outcome_tasks=set(); self.ran_at=self.ran_mono=0; self.outcome_seconds=45; self.start_seconds=120
         if self.p.name=="simulator": self.ha_log=self.p.log_tail      # the simulated Home Assistant log (v0.43)
         # Timers start at -inf, not 0: time.monotonic() can be close to 0 right after
         # boot (autostart), and a 0 sentinel would then skip the first poll or serve
@@ -237,6 +237,7 @@ class Engine:
                 try: self.caps=await self.p.capabilities(); self.last_caps=now
                 except (ProviderError,ValueError,TypeError,KeyError,AttributeError): self.caps={}
             if state.get("status") not in ("idle","docked"): self.pending_start_until=0
+            if state.get("status") in ("cleaning","servicing"): self.ran_at=time.time(); self.ran_mono=time.monotonic()     # a 1 m² clean can be over between two looks of a program
             if old!=state.get("status"):
                 self.db.event("state",{"from":old,"to":state.get("status")}); self.visits.observe(old,state.get("status")); self.mopcare.observe(old,state.get("status")); self.follow.observe(old,state.get("status"))
             if now-self.last_save>=15 or old!=state.get("status"):

@@ -296,7 +296,7 @@ class WorkflowManager:
                 # Followed by the robot's state: started (seen running) → free again.
                 status = state.get("status")
                 if r["job"] == "run:0":
-                    if status in ("cleaning", "servicing"):
+                    if status in ("cleaning", "servicing") or self.e.ran_mono > r["deadline"] - self.START_GRACE:
                         self.db.write("UPDATE workflow_runs SET job='run:1',deadline=?,detail=?,updated_at=? WHERE id=?",
                                       (time.monotonic() + self.RUN_LIMIT, "Шаг " + str(r["step"] + 1) + " из " + str(len(plan["steps"])) + ": робот убирает", stamp(), id))
                     return

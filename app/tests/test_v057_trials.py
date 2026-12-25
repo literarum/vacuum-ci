@@ -138,3 +138,28 @@ def test_borrowed_settings_return_after_a_crash(monkeypatch, tmp_path):
         end = time.monotonic() + 8
         while h.fw["getCleanCount"]["count"] != 4: assert time.monotonic() < end; time.sleep(0.05)
         d = c.get("/api/trials/runs/" + run_["id"]).json(); assert d["status"] == "interrupted" and "закрыт" in d["ended_by"]
+
+
+def test_a_clean_shorter_than_the_programs_own_look_is_seen(monkeypatch, tmp_path):
+    """A square metre was cleaned between two looks of the program, which then said «робот не начал»."""
+    with opened(Home(20), monkeypatch, tmp_path) as (c, t):
+        e = t.e
+
+        def go(tick):
+            async def one():
+                async with e.lock:
+                    await e.refresh(force=True)
+                    if tick: await e.workflows.tick_locked()
+            c.portal.call(one); return e.state["status"], c.get("/api/workflow-runs").json()[0]
+
+        c.portal.call(e.refresh); c.portal.call(e.refresh_map)
+        rid = c.post("/api/recipes", json={"name": "Пятно", "zones": [{"name": "Пятно", "rect": [3475, 4425, 4475, 5425]}], "how": {"passes": 1}}).json()["id"]
+        r = c.post("/api/recipes/" + rid + "/start", json={"key": "short-clean-0001"}); assert r.status_code == 200, r.text
+        end = time.monotonic() + 20
+        while time.monotonic() < end and "waiting" != go(True)[1]["status"]: time.sleep(.02)
+        c.portal.call(e.db.write, "UPDATE workflow_runs SET job='run:0',deadline=? WHERE id=?", (time.monotonic() + 180, "short-clean-0001"))     # it did not see the start itself
+        while time.monotonic() < end and go(False)[0] != "cleaning": time.sleep(.02)
+        while time.monotonic() < end and go(False)[0] != "docked": time.sleep(.02)
+        assert e.state["status"] == "docked"
+        while time.monotonic() < end and go(True)[1]["status"] in ("waiting", "queued"): time.sleep(.02)
+        assert go(True)[1]["status"] == "completed", go(True)

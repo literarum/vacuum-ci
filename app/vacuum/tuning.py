@@ -201,6 +201,7 @@ class Follow:
         run = s.get("run")
         if run:
             if status in ("cleaning", "servicing"): run["seen"] = run.get("seen") or now; return
+            if self.e.ran_at > run["at"]: run["seen"] = run.get("seen") or now
             if not run.get("seen"):
                 if now - run["at"] > self.GRACE:
                     await self.restore(); return self.stop("Робот не начал доуборку за 3 минуты — отменено.")
