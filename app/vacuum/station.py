@@ -134,6 +134,10 @@ class Station:
         """Must a new clean wait for the station? The one rule for every way to start (v0.57)."""
         r=self.active()
         return busy(self.e.state or {}) or bool(r and not (r["action"]=="dry" and r["status"]=="active"))
+
+    def pending(self):
+        """An operation Vacuum itself started and that others must wait for; drying is interrupted instead."""
+        r=self.active(); return bool(r and not (r["action"]=="dry" and r["status"]=="active"))
     def interrupted(self):
         """A new clean stopped the drying Vacuum had started."""
         r=self.active()

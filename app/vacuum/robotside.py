@@ -268,7 +268,12 @@ async def add_zone(z: Zone, req: Request):
 @router.get("/things")
 async def things(req: Request):
     s = side(req)
-    async with s.e.lock: return {"things": await s.things()}
+    # A firmware that does not know the request has no furniture on its map: that is an answer, not a failure.
+    async with s.e.lock:
+        try: return {"things": await s.things(), "reason": None}
+        except HTTPException as x:
+            if x.status_code == 409: return {"things": [], "reason": str(x.detail)}
+            raise
 
 
 @router.delete("/zones/{kind}/{id}")

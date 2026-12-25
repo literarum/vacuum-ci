@@ -211,7 +211,7 @@ class Engine:
         self.refresh_hint=asyncio.Event(); self.ha_stream_connected=False; self.background=False
         # v0.36: "accepted" is not "done". After a movement command Vacuum watches the robot's
         # state; ha_log (set for the built-in Home Assistant) explains a silent rejection.
-        self.ha_log=None; self.outcome_tasks=set(); self.outcome_seconds=45
+        self.ha_log=None; self.outcome_tasks=set(); self.outcome_seconds=45; self.start_seconds=120
         if self.p.name=="simulator": self.ha_log=self.p.log_tail      # the simulated Home Assistant log (v0.43)
         # Timers start at -inf, not 0: time.monotonic() can be close to 0 right after
         # boot (autostart), and a 0 sentinel would then skip the first poll or serve
@@ -334,7 +334,7 @@ class Engine:
                     if not set(c.args["rooms"])<= {r["id"] for r in m["rooms"]}: raise HTTPException(422,"Unknown room ID")
                 if self.p.name=="home_assistant" and not c.args.get("revision"): raise HTTPException(422,"Current room list revision required")
         if c.action=="power" and self.p.name=="simulator" and c.args["value"] not in ("quiet","standard","strong","max"): raise HTTPException(422,"Invalid power")
-        if c.action in ("start","rooms","spot","zone"): self.pending_start_until=time.monotonic()+120
+        if c.action in ("start","rooms","spot","zone"): self.pending_start_until=time.monotonic()+self.start_seconds
         if c.action=="pause" and status!="cleaning": raise HTTPException(409,"Robot is not cleaning")
         if c.action=="resume" and status!="paused": raise HTTPException(409,"Robot is not paused")
         if c.action in ("empty","wash","dry"):
@@ -396,7 +396,7 @@ class Engine:
                 age=(datetime.now(timezone.utc)-datetime.fromisoformat(rows[0]["at"])).total_seconds()
             except (TypeError,ValueError):
                 age=0
-            self.pending_start_until=time.monotonic()+max(0,120-max(0,age))
+            self.pending_start_until=time.monotonic()+max(0,self.start_seconds-max(0,age))
 
     def _confirmed(self,action,before):
         current=self.state.get("status")
@@ -745,7 +745,7 @@ def create_app(provider=None,db_path=None,token=None,background=True):
         wait=max(0,e.pending_start_until-time.monotonic())
         fresh=e.online and bool(e.last_good) and time.monotonic()-e.last_good<120
         return {"version":__version__,"provider":e.p.name,"local_ha":e.p.name=="home_assistant" and local_ha_in_use(),"online":fresh,"error":e.error,"state":e.state,"capabilities":e.caps,"stale":not fresh,"workflow_active":bool(active),"workflow_progress":e.workflows.public(active) if active else None,"workflow_failure":None if active else e.workflows.last_failure,"drive_active":e.drive.active(),
-                "station_pending":bool(e.station.active()),
+                "station_pending":e.station.pending(),
                 "alerts":e.alerts.list(),
                 "trials":e.trials.summary(),"here":e.here.summary(),"explore":e.explore.summary(),"sensing":e.sensing.summary(),"remote_offer":e.remote.public(),"guard":e.guard.public()["question"],
                 "start_pending":wait>0,"start_wait_seconds":min(120,int(wait)+1) if wait else 0,

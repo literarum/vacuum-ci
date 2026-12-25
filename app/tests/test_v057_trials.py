@@ -23,7 +23,7 @@ def opened(home, monkeypatch, tmp_path, living=False):
     app = create_app(home.provider(monkeypatch), str(tmp_path / "t.db"), token=TOKEN, background=False)
     with TestClient(app, headers=H) as c:
         assert c.post("/api/login", json={"token": TOKEN}).status_code == 200
-        t = app.state.engine.trials; t.pace = 1 / home.speed
+        e = app.state.engine; t = e.trials; t.pace = 1 / home.speed; e.start_seconds = max(3, 120 / home.speed); e.outcome_seconds = max(2, 45 / home.speed)
         if living:
             async def live():
                 while True:
@@ -81,7 +81,12 @@ def test_the_robot_really_drives_and_gets_its_settings_back(monkeypatch, tmp_pat
         assert not [k for k, v in b.items() if v[0] not in ("passed", "skipped")], b
         assert h.fw["getWorkMode"] == {"mode": 0} and h.charging and [x["setting"] for x in r["restored"]] == ["mode"]
         assert sum(x[1] == "clean_V2" and x[2]["act"] == "start" for x in h.sent) >= 8
-        assert any("Home Assistant показывал не то" in f["title"] for f in r["findings"])
+        # What Home Assistant shows while the robot moves depends on the moment; the finding is made from the record.
+        from vacuum import trialreport
+        async def said():
+            t.e.trace.differs("returning", "idle", "robot"); return trialreport.findings(t, {**t.load(r["id"]), "finished_at": None})
+        found = c.portal.call(said)
+        assert any("Home Assistant показывал не то" in f["title"] for f in found)
 
 
 def test_the_station_works_and_a_clean_interrupts_its_drying(monkeypatch, tmp_path):

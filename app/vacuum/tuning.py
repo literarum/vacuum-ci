@@ -150,7 +150,7 @@ class Follow:
 
     def busy(self):
         e = self.e
-        return e.here.active() or e.explore.active() or e.trials.active() or e.workflows.active() or e.drive.active() or e.station.active() or \
+        return e.here.active() or e.explore.active() or e.trials.active() or e.workflows.active() or e.drive.active() or e.station.pending() or \
             bool(e.db.rows("SELECT id FROM missions WHERE status IN ('ready','running') LIMIT 1"))
 
     def observe(self, old, new):
@@ -211,7 +211,7 @@ class Follow:
             await self.restore()
             s["i"] += 1
         if s.get("queue"):
-            if status not in ("idle", "docked") or e.station.active(): return
+            if status not in ("idle", "docked") or e.station.pending(): return
             return await self.dispatch_gap()
         if s["i"] >= len(s["steps"]):
             self.say("Доуборка закончена."); s["status"] = "done"; self.last = s; self.state = None; return

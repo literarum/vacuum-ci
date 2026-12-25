@@ -336,7 +336,7 @@ class Sensing:
                 if len(hits) == 1: found[role] = hits[0]
             inventory = [{"entity_id": i, "domain": i.split(".")[0], "key": None, "name": i, "disabled_by": None}
                          for i in ids if isinstance(i, str) and i.split(".", 1)[-1].startswith(stem)][:120]
-            notes.append("реестр сущностей Home Assistant недоступен — датчики найдены по именам, выключенные не видны")
+            notes.append("Реестр сущностей Home Assistant недоступен — датчики найдены по именам, выключенные не видны")
             status = "no_registry"
         if found != getattr(p, "sensor_entities", None):
             p.sensor_entities = found

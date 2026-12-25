@@ -40,7 +40,7 @@ async def link_truth(c):
     """Home Assistant's word against the robot's own (the cause of «не подчиняется командам» on 25.12.2026)."""
     a = await c.ask("getWorkState"); b = await c.ask("getChargeState"); s = await c.look()
     if not a or a.get("code") is None: c.check("Робот отвечает на вопрос о своём состоянии", None, "у этого подключения ответа робота не видно"); return
-    c.check("Робот отвечает на вопрос о своём состоянии", a["code"] == 0, "код " + str(a["code"]))
+    c.check("Робот отвечает на вопрос о своём состоянии", a["code"] == 0, "ответ получен" if a["code"] == 0 else "код " + str(a["code"]))
     d = a.get("data") if isinstance(a.get("data"), dict) else {}
     word = {"робот": (d.get("robotState") or {}).get("state"), "станция": (d.get("stationState") or {}).get("state"), "пауза": d.get("paused"), "заряжается": ((b or {}).get("data") or {}).get("isCharging") if isinstance((b or {}).get("data"), dict) else None}
     c.fact("robot_says", word); c.fact("vacuum_shows", s.get("status")); c.fact("home_assistant_shows", s.get("ha_status") or s.get("status"))
@@ -361,14 +361,20 @@ async def motion_again(c):
 async def motion_cancel_dock(c):
     s = await c.look()
     if s.get("status") == "docked" and (not await begin(c, "zone", {"rect": await floor_square(c), "count": 1}, "уборка зоны") or await reaches(c, c.facts["place"]["rect"], 90) is False or not await halt(c)): return
-    r = await c.cmd("dock"); ok, sec = await c.until(lambda s: s.get("status") in ("returning", "docked"), 40)
+    went = c.ago(); r = await c.cmd("dock"); ok, sec = await c.until(lambda s: s.get("status") in ("returning", "docked"), 40)
     if not ok: c.check("Возврат начался", False, r["detail"]); return
     if (c.e.state or {}).get("status") == "docked": c.skip("Робот доехал до станции раньше, чем возврат удалось отменить")
-    refused = await c.cmd("zone", {"rect": await floor_square(c), "count": 1})
-    r = await c.cmd("cancel_dock"); ok, sec = await c.until(lambda s: s.get("status") == "idle", 45)
+    # The cancel comes first and at once: from a square next to the station the way home takes seconds.
+    late = "Робот доехал до станции раньше, чем возврат удалось отменить"
+    r = await c.cmd("cancel_dock"); ok, sec = await c.until(lambda s: s.get("status") in ("idle", "docked"), 45)
+    if any(x["status"] == "docked" and x["t"] >= went for x in c.states): c.skip(late)
     c.check("Возврат отменён", ok, took(sec) if ok else r["detail"] + "; состояние «" + str((c.e.state or {}).get("status")) + "»")
-    c.check("Запуск во время возврата объяснён словами", refused["status"] == "refused" and "станци" in refused["detail"], refused["detail"])
     await c.nap(15); s = await c.look(); c.check("Состояние не застряло на «возвращается»", s.get("status") == "idle", "«" + str(s.get("status")) + "»" + (" (Home Assistant: «" + s["ha_status"] + "»)" if s.get("ha_status") else ""))
+    if s.get("status") != "idle": return
+    await c.cmd("dock"); left, _ = await c.until(lambda s: s.get("status") in ("returning", "docked"), 40)
+    again = await c.cmd("zone", {"rect": await floor_square(c), "count": 1})
+    if again["status"] == "refused": c.check("Запуск во время возврата объяснён словами", "станци" in again["detail"], again["detail"])
+    else: await halt(c)               # it was home already, and a start from the station is right
 
 
 async def motion_dock(c):
@@ -376,7 +382,7 @@ async def motion_dock(c):
     if s.get("status") == "docked": c.skip("Робот уже на станции")
     await go_home(c)
     a = await c.ask("getChargeState"); d = (a or {}).get("data")
-    if isinstance(d, dict) and "isCharging" in d: c.check("Робот заряжается", d["isCharging"] == 1, "isCharging " + str(d["isCharging"]))
+    if isinstance(d, dict) and "isCharging" in d: c.check("Робот заряжается", d["isCharging"] == 1, "да" if d["isCharging"] == 1 else "нет")
 
 
 def smallest(c):

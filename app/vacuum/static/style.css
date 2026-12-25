@@ -251,7 +251,7 @@ td{overflow-wrap:anywhere}
 tr[data-status=uncertain] td:nth-child(3),tr[data-status=rejected] td:nth-child(3){color:var(--danger);font-weight:600}
 .cap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-bottom:20px}
 .cap-grid .item{display:block;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
-.cap-grid .item strong{display:block;overflow-wrap:break-word;hyphens:auto}
+.cap-grid .item strong{display:block;overflow-wrap:break-word}
 .cap-grid .cap-off{opacity:1;border-style:dashed;background:transparent}
 .cap-grid .cap-off strong,.cap-grid .cap-off small{color:var(--muted)}
 .workflow-preview{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted)}
@@ -1703,7 +1703,7 @@ aside{border-radius:20px}
 /* ---- Text: balanced headings, no lonely last words, Russian hyphenation ----------------- */
 h1,h2,h3,legend,.panel-head h2,.next-panel h3{text-wrap:balance}
 p,li,dd,.muted,small,.fine-print,summary{text-wrap:pretty}
-main p,main li,main dd,dialog p,dialog li{hyphens:auto;-webkit-hyphens:auto;hyphenate-limit-chars:7 3 3}
+main p,main li,main dd,dialog p,dialog li{hyphens:manual;-webkit-hyphens:manual}
 .panel p,fieldset p,dialog p{max-width:75ch}
 .panel p.muted,fieldset p.muted{line-height:1.5}
 p:empty[role=status],p.muted:empty{display:none}
@@ -1846,17 +1846,17 @@ details.bindings-group>summary{cursor:pointer;color:var(--muted);margin-bottom:8
 #settings .settings-panel h2{margin:0 0 12px}
 #settings .settings-panel h3{font-size:14px;font-weight:620;margin:24px 0 6px}
 #settings .settings-panel>p.muted{margin:0 0 12px;max-width:68ch}
-#settings .set-list{display:grid;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
-#settings .set-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 24px;padding:12px 0;border-bottom:1px solid var(--line);margin:0;cursor:default}
-#settings label.set-row{cursor:pointer}
-#settings .set-row:last-child{border-bottom:0}
-#settings .set-text{display:grid;gap:2px;min-width:0}
-#settings .set-name{font-size:14px;font-weight:540;color:var(--text)}
-#settings .set-name label{font:inherit;color:inherit}
-#settings .set-desc,#settings .set-text small,#settings .set-text p{font-size:13px;color:var(--muted);margin:0}
-#settings .set-control{display:flex;align-items:center;gap:8px;justify-self:end}
-#settings .set-control select{min-width:220px}
-#settings .set-control .segmented{margin:0}
+#settings .set-list,#trials .set-list{display:grid;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
+#settings .set-row,#trials .set-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 24px;padding:12px 0;border-bottom:1px solid var(--line);margin:0;cursor:default}
+#settings label.set-row,#trials label.set-row{cursor:pointer}
+#settings .set-row:last-child,#trials .set-row:last-child{border-bottom:0}
+#settings .set-text,#trials .set-text{display:grid;gap:2px;min-width:0}
+#settings .set-name,#trials .set-name{font-size:14px;font-weight:540;color:var(--text)}
+#settings .set-name label,#trials .set-name label{font:inherit;color:inherit}
+#settings .set-desc,#trials .set-desc,#settings .set-text small,#trials .set-text small,#settings .set-text p,#trials .set-text p{font-size:13px;color:var(--muted);margin:0}
+#settings .set-control,#trials .set-control{display:flex;align-items:center;gap:8px;justify-self:end}
+#settings .set-control select,#trials .set-control select{min-width:220px}
+#settings .set-control .segmented,#trials .set-control .segmented{margin:0}
 #settings .settings-panel .actions{margin:10px 0 0}
 #settings #device-results:not(:empty){margin-top:12px}
 #settings #local-ha-card{margin-top:16px}
@@ -2751,7 +2751,7 @@ dialog.wide-dialog h3{margin:14px 0 4px}
  .top-actions .banner.online{display:none}
  .top-actions .banner{white-space:normal}
  html:has(#sidebar.open) .section-tabs{visibility:hidden}
- .week{grid-template-columns:minmax(0,1fr)}.week-day{min-height:0;grid-template-columns:96px minmax(0,1fr);align-items:start}.week-day>strong{grid-row:1/99}.week-day>*:not(strong){grid-column:2}
+ .week{grid-template-columns:minmax(0,1fr)}.week-day{min-height:0;grid-template-columns:96px minmax(0,1fr);align-items:start}.week-day>*:not(strong){grid-column:2}
  main{padding-top:8px}
  /* Home: the map first, the start button always under the thumb. */
  #overview .overview-map{min-height:0}
@@ -2831,3 +2831,99 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
 .family-device #nav a:not([href="#overview"],[href="#recipes"]),.family-device #nav-more,.family-device #nav-more-hint,.family-device .bottom-nav a:not([data-bottom=home],[data-bottom=clean]),
 .family-device article:has(>#recent),.family-device :is(#here-settings,#home-save,#palette-open,#recipe-new,#notification-open,#help-open,#section-tabs),.family-device main a:is([href="#dock"],[href="#settings"],[href="#diagnostics"],[href="#history"],[href="#plans"],[href="#robot"]){display:none!important}
 .family-device .bottom-nav{grid-template-columns:1fr 1fr}
+
+/* ---------- v0.57: «Полная проверка» ---------- */
+.trials-profiles{margin-bottom:14px}
+.trials-profiles button{min-height:var(--h);border-color:transparent}
+:root #trials .trials-profiles button{background:none;color:var(--muted)}
+:root #trials .trials-profiles button[aria-pressed=true]{background:var(--surface3);color:var(--text)}
+.trials-count{color:var(--muted);font-size:13px;white-space:nowrap}
+.trials-terms{margin-top:12px}
+.trials-sum{margin:16px 0 0;font-weight:560}
+#trials-why{margin:4px 0 0}#trials-why:empty,.trials-sum:empty{display:none}
+#trials-live-title:focus{outline:none}
+.trials-question{margin:14px 0;padding:14px 16px;border:1px solid var(--accent);border-radius:var(--r);background:var(--accent-soft)}
+.trials-question .actions{margin:10px 0 0}
+.trials-list{list-style:none;margin:14px 0 0;padding:0}
+.trials-line{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.trials-line b{flex:none;font-size:13px;font-weight:560}
+.trials-list .trials-line{padding:9px 0;border-top:1px solid var(--line)}
+.trials-counts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:4px 0 16px}
+.trials-verdict{display:grid;justify-items:start;gap:2px;height:auto;min-height:0;padding:12px 14px;text-align:left;white-space:normal}
+.trials-verdict b{font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.trials-verdict span{font-size:12.5px;color:var(--muted);line-height:1.3}
+.trials-verdict[aria-pressed=true]{border-color:var(--accent)}
+.v-passed{color:var(--ok)}.v-failed{color:var(--danger)}.v-partial,.v-unproven{color:var(--warn)}.v-absent,.v-skipped{color:var(--muted)}
+.trials-findings{list-style:none;margin:0 0 8px;padding:0}
+.trials-findings li{padding:12px 0;border-top:1px solid var(--line)}
+.trials-findings p{margin:4px 0 0;overflow-wrap:anywhere}
+.f-bad strong{color:var(--danger)}.f-warning strong{color:var(--warn)}.f-good strong{color:var(--ok)}
+.trials-group h3{margin:24px 0 6px}
+.trials-test{margin:0;padding:0;border-top:1px solid var(--line)}
+.trials-test>summary{display:grid;grid-template-columns:16px minmax(0,1fr);gap:2px 10px;padding:10px 0;font-weight:400}
+.trials-test>summary>*{grid-column:2}
+.trials-test>summary::before{grid-row:1;align-self:center;margin:0}
+.trials-note{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.trials-more{padding:0 0 14px 26px}
+.trials-more table{font-size:13px}.trials-more td{overflow-wrap:anywhere;white-space:normal}
+@media (max-width:900px){.trials-counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.trials-count{display:none}.trials-more{padding-left:0}.trials-verdict{padding:10px}}
+#trials .set-row{cursor:pointer}
+@media (max-width:640px){#trials .set-row{grid-template-columns:minmax(0,1fr) auto}#trials-result .panel-head .actions{width:100%}}
+
+/* ---------- v0.57: what the audit of every page by screenshots found ---------- */
+/* The last thing in a panel carries no margin of its own: the panel's padding is the only gap below it. */
+.panel>:last-child,.panel>:last-child>:last-child:not(button):not(a):not(label):not(input){margin-bottom:0}
+.panel .stack:last-child{margin-bottom:0}
+.table-wrap td[colspan]{border-bottom:0;padding-left:0;color:var(--muted)}
+/* key-value grids: one hairline above every row, so unequal columns do not leave ragged ends */
+.kv-grid .telemetry-row,#system-summary .telemetry-row{border-bottom:0;border-top:1px solid var(--line);padding:9px 0}
+/* an empty chart takes the room its sentence needs */
+.chart:not(:has(svg)){min-height:0}
+.quickbar .qb-locate{justify-content:center}
+.consumable-list{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.chassis-part{grid-template-rows:auto auto 1fr auto}
+.pass-row>button{flex:none}
+.panel-head:has(>h2+a){align-items:baseline}
+.panel-head>h2+a{white-space:nowrap}
+.set-name small,label>small.muted{display:inline}
+#schedule-days,#rule-days,.weekday-picker{max-width:440px}
+#recent .item:last-child,.stack>.item:last-child{border-bottom:0}
+@media (max-width:720px){
+ .quickbar .qb-locate{width:36px;padding:0;margin-left:auto}
+ .panel-head:has(>h2+a)>h2{flex:1 1 130px}
+}
+@media (max-width:640px){
+ .ms-canvas-bar>.ms-view{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ .ms-canvas-bar>.ms-view>#ms-fit,.ms-canvas-bar>.ms-view>#ms-rotate{grid-column:span 3;width:auto}
+ #mapstudio .actions:has(>#ms-calibrate){display:grid;grid-template-columns:minmax(0,1fr)}
+ .ms-canvas-bar>.ms-draw>button{white-space:normal;line-height:1.2;padding:4px 6px}
+ .station-action-grid button{align-self:center;min-height:var(--h);height:auto}
+}
+.status-strip:not(:has(>.stat:not([hidden]):not([data-in-bar])))+.overview-grid{margin-top:0}
+#station-source:empty{display:none}
+/* the robot's own picture is light: in the dark theme it is dimmed to the page instead of glaring */
+:root:not([data-theme=light]) .map-stack>img,:root:not([data-theme=light]) #drive-map image,:root:not([data-theme=light]) .explore-figure canvas{filter:brightness(.82) saturate(.9)}
+@media (hover:none),(pointer:coarse){.keys-only{display:none}}
+#home-sub:empty,#start-note:empty,#control-reason:empty{display:none}
+#rect-form label:not(.switch-row){display:grid;gap:6px}
+.rect-map{margin:4px 0 10px}.rect-map svg{max-height:min(46vh,420px)}
+@media (max-width:640px){
+ .trials-profiles{display:grid;grid-template-columns:minmax(46px,auto) 1fr 1fr;width:100%}
+ #trials .trials-profiles button{white-space:normal;line-height:1.2;padding:6px 8px;min-width:44px}
+ .trials-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .day-presets button{white-space:normal;padding:4px 6px;line-height:1.2;height:auto;min-height:var(--h)}
+}
+#trials a.button,#diagnostics .actions>a.button{display:inline-flex;align-items:center;justify-content:center;min-height:var(--h)}
+:root #trials a.button.primary{background:var(--accent-fill);color:#fff}
+.trials-verdict{align-content:center;justify-content:start}
+
+/* v0.57: map tools on a tablet end in one even row; a two-line tile keeps its number level with the others */
+@media (min-width:641px) and (max-width:900px){
+ .ms-canvas-bar>.ms-view>#ms-fit,.ms-canvas-bar>.ms-view>#ms-rotate{grid-column:span 3;width:auto}
+}
+.trials-counts>*{align-content:start;justify-content:start}
+@media (max-width:900px){
+ .panel .actions:has(>button.primary:first-child)>:nth-child(2):last-child{grid-column:1/-1}
+}
+dialog button[aria-label^="Закрыть"]{border-radius:50%}

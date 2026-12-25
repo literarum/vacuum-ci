@@ -185,7 +185,7 @@ async function renderActive(){
   if(st.kind==="scope"&&!active.spec.rooms?.length){
    try{
     map=(await api("/api/map-studio/refresh-source","POST",{})).source;
-    if(!Array.isArray(map.rooms)||map.stale||!map.revision)throw Error("Карта робота сейчас недоступна. Обновите её в разделе «Карта и комнаты».");
+    if(!Array.isArray(map.rooms)||map.stale||!map.revision)throw Error("Карта робота сейчас недоступна. Обновите её в разделе «Карта робота».");
     rooms.append(el("p","Отметьте комнаты для уборки:"));
     for(const r of map.rooms){
      const label=el("label",undefined,"room-check"),cb=el("input");cb.type="checkbox";cb.value=r.id;cb.disabled=r.cleanable===false;if(cb.disabled)cb.dataset.why="Робот сообщает, что эту комнату убирать нельзя.";label.append(cb,el("span",r.name));rooms.append(label);

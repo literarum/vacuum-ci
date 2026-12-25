@@ -323,7 +323,7 @@ class Firmware:
         except ProviderError as exc:
             raise HTTPException(502, "Команда не дошла через Home Assistant: " + str(exc)[:120]) from None
         if ans and ans.get("code") not in (0, None): raise HTTPException(409, "Робот отклонил сценарий (код ECOVACS " + str(ans["code"]) + ")")
-        e.pending_start_until = time.monotonic() + 120
+        e.pending_start_until = time.monotonic() + e.start_seconds
         name = next(s["name"] for s in self.state["scenarios"] if s["qcid"] == qcid)
         e.db.event("firmware", {"text": "Запущен сценарий ECOVACS «" + name + "»."})
         await e.refresh(force=True)

@@ -10,7 +10,7 @@ const I18N=(()=>{
  const water={0:"Без воды",1:"Низкая",2:"Средняя",3:"Высокая",4:"Максимальная"};
  const modes={0:"Пылесос + мытьё",1:"Пылесос",2:"Мытьё",3:"Сначала пылесос"};
  const options={low:"Низкая",medium:"Средняя",high:"Высокая",ultra:"Максимальная",vacuum:"Пылесос",mop:"Мытьё",both:"Пылесос + мытьё",vacuum_then_mop:"Сначала пылесос, затем мытьё",standard:"Стандартный",energy_efficient:"Энергосбережение",smart:"Умный",auto:"Автоматически",quiet:"Тихая",strong:"Сильная",max:"Максимальная"};
- const events={plan:"План",cleaning_job:"Уборка закончена",presence:"Кто дома",hook:"Запуск извне",passport:"Проверка робота",robotside:"Настройка робота",state:"Состояние робота",connection:"Связь",command:"Команда",schedule:"Расписание",automation:"Автоматизация",station:"Операция станции",station_maintenance:"Уход за станцией",workflow:"Программа уборки",mission:"Миссия",map:"Карта",backup:"Резервная копия",settings:"Настройки",setup:"Подключение",login:"Вход",mopcare:"Уход за мопами",here:"Уборка с места",alert:"Оповещение",watchdog:"Наблюдение за роботом",remote:"Пульт и карта",guard:"Переговоры",tuning:"Тонкая настройка",firmware:"Прошивка робота",explore:"Разведка территории",sensing:"Датчики и лидар",chassis:"Колёса, щётка, мопы"};
+ const events={trials:"Полная проверка",coverage:"Покрытие уборки",recipe:"Уборка из списка",plan:"План",cleaning_job:"Уборка закончена",presence:"Кто дома",hook:"Запуск извне",passport:"Проверка робота",robotside:"Настройка робота",state:"Состояние робота",connection:"Связь",command:"Команда",schedule:"Расписание",automation:"Автоматизация",station:"Операция станции",station_maintenance:"Уход за станцией",workflow:"Программа уборки",mission:"Миссия",map:"Карта",backup:"Резервная копия",settings:"Настройки",setup:"Подключение",login:"Вход",mopcare:"Уход за мопами",here:"Уборка с места",alert:"Оповещение",watchdog:"Наблюдение за роботом",remote:"Пульт и карта",guard:"Переговоры",tuning:"Тонкая настройка",firmware:"Прошивка робота",explore:"Разведка территории",sensing:"Датчики и лидар",chassis:"Колёса, щётка, мопы"};
  const messages={
   "Invalid token":"Неверный локальный пароль. Проверьте его и попробуйте снова.",
   "Retry in a second":"Подождите секунду и попробуйте снова.",
@@ -128,6 +128,42 @@ const I18N=(()=>{
   "Robot state confirmed the command":"Робот сообщил об изменении состояния",
   "Provider accepted; physical result not proven":"Принята адаптером; физическое выполнение не подтверждено",
   "Control validation failed before dispatch":"Не прошла проверку до отправки",
+  "Device state unavailable":"Состояние робота недоступно",
+  "Control unavailable":"Эта настройка сейчас недоступна на роботе",
+  "Invalid control metadata":"Home Assistant неверно описал эту настройку",
+  "Invalid switch state":"Home Assistant не знает, включена ли эта настройка",
+  "Control not configured":"Эта настройка не подключена",
+  "Invalid options":"Home Assistant не сообщил варианты этой настройки",
+  "Invalid numeric bounds":"Home Assistant не сообщил границы этой настройки",
+  "Invalid number state":"Home Assistant не знает значения этой настройки",
+  "Invalid HA state list":"Home Assistant ответил непонятно",
+  "Entity unavailable":"Робот сейчас недоступен в Home Assistant",
+  "Unknown place":"Такого места на карте нет",
+  "No image entity configured":"Картинка карты не подключена",
+  "Invalid map image":"Картинка карты не читается",
+  "Unsupported HA action":"Это подключение не умеет выполнять такую команду",
+  "HA adapter cannot select a work mode":"Через это подключение режим уборки не меняется",
+  "Unknown move":"Неизвестное движение",
+  "Invalid log level":"Неизвестный уровень подробности",
+  "No robot entity":"Робот не найден в Home Assistant",
+  "Device registry unavailable":"Home Assistant не отдал список устройств",
+  "Robot already has an active task":"Робот уже выполняет задачу",
+  "Battery below 20%":"Заряд меньше 20%",
+  "Home Assistant request failed":"Home Assistant не выполнил запрос",
+  "Geometry sensor unavailable or missing active map":"Контуры комнат недоступны: нет активной карты",
+  "No usable room geometry":"Контуров комнат нет",
+  "Duplicate source room IDs":"В карте повторяются номера комнат",
+  "Zone cleaning unavailable":"Уборка зоны недоступна",
+  "Select a supported fan speed":"Выберите мощность из списка",
+  "Not cleaning":"Робот сейчас не убирает",
+  "Invalid room":"Комната описана неверно",
+  "Incomplete room geometry":"Контур комнаты неполный",
+  "Invalid room coordinates":"Координаты комнаты неверны",
+  "Not paused":"Уборка не на паузе",
+  "Not returning":"Робот не возвращается на станцию",
+  "Unknown suction level":"Неизвестная мощность",
+  "Robot must be docked":"Робот должен стоять на станции",
+  "Unsupported":"Это подключение так не умеет",
   "Provider error; inspect state before retrying":"Ошибка адаптера; проверьте состояние перед повтором",
   "Interrupted before outcome was recorded":"Прервано до записи результата",
   "Server restarted; inspect robot before restarting":"Сервер перезапущен; проверьте робот перед повторным запуском",
@@ -330,9 +366,10 @@ const I18N=(()=>{
   if(kind==="connection"&&d.status==="reloading")return "Home Assistant обновляет подключение";
   if(kind==="connection")return d.status==="offline"?"Связь потеряна":"Связь восстановлена";
   if(kind==="command")return (actions[d.action]||d.action||"Команда")+" · "+label(commandStatus,d.status);
+  if(kind==="coverage"&&d.coverage_pct!=null)return "Пройдено "+String(d.coverage_pct).replace(".",",")+"%"+(d.gaps?", пропусков: "+d.gaps:"");
   if(kind==="station")return (actions[d.action]||d.action||"Станция")+" · "+label(commandStatus,d.status);
-  const parts=[d.name,d.action&&(actions[d.action]||d.action),d.result&&message(d.result),d.status&&label(commandStatus,d.status),d.detail&&message(d.detail)].filter(Boolean);
-  return parts.join(" · ")||"Подробности в журнале";
+  const parts=[d.name,typeof d.text==="string"&&d.text,d.action&&(actions[d.action]||d.action),d.result&&message(d.result),d.status&&label(commandStatus,d.status),d.detail&&message(d.detail)].filter(Boolean);
+  return parts.join(" · ");
  }
  // FastAPI/pydantic 422 entries: {type, loc, msg}. Never show raw English validator text.
  const fields={name:"Название",text:"Текст",at:"Время",timezone:"Часовой пояс",weekdays:"Дни недели",min_battery:"Минимальный заряд",token:"Пароль",rooms:"Комнаты",steps:"Этапы",passes:"Проходы",interval_days:"Интервал",note:"Примечание",value:"Значение",mode:"Режим"};

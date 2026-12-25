@@ -104,7 +104,7 @@ class WorkflowManager:
 
     async def restore_locked(self):
         memory = self.pending_restore()
-        if not memory or self.active() or not self.e.online or self.e.state.get("status") not in ("idle", "docked", "returning") or self.e.station.active() or self.e.drive.active(): return
+        if not memory or self.active() or not self.e.online or self.e.state.get("status") not in ("idle", "docked", "returning") or self.e.station.pending() or self.e.drive.active(): return
         self.db.write("DELETE FROM metadata WHERE key='recipe_restore'")
         done, skipped = await autotune.restore(self.e, memory, "wf-restore-" + uuid.uuid4().hex[:12])
         if done or skipped: self.db.event("recipe", {"text": autotune.text(done, skipped, "Прежние настройки возвращены")})

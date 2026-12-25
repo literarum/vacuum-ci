@@ -81,19 +81,30 @@
  const dialog=$("rect-dialog");let resolveRect=null;
  const unit=()=>mapData.simulated?20:1;
  const rectable=()=>["vector","geometry"].includes(mapData.kind)&&mapData.rooms?.some(r=>r.polygon?.length>=3);
- function pickRect(title,{kinds:withKind=false}={}){
+ // v0.57: the robot's own picture has known coordinates too (the remote places the robot on it), so a zone
+ // is drawn on it; typing millimetres stays for a map without a picture.
+ const BACK={0:([u,v])=>[u,-v],90:([u,v])=>[v,u],180:([u,v])=>[-u,v],270:([u,v])=>[-v,-u]},ON={0:([x,y])=>[x,-y],90:([x,y])=>[y,x],180:([x,y])=>[-x,y],270:([x,y])=>[-y,-x]};
+ async function picture(){
+  if(mapData.kind!=="image")return null;
+  try{const o=await api("/api/map/overlay"),rot=Number(o.rotation)||0;if(!o.view_box||!BACK[rot])return null;
+   const [x,y,width,height]=o.view_box,v=svg("svg",{viewBox:o.view_box.join(" "),role:"img","aria-label":"Карта робота: проведите от угла до угла зоны"});
+   v.append(svg("image",{href:"/api/map/image?t="+Date.now(),x,y,width,height,preserveAspectRatio:"xMidYMid meet"}));
+   return {v,k:50,to:p=>BACK[rot](p).map(n=>n*50),from:p=>ON[rot](p.map(n=>n/50)),line:width/200}}catch{return null}
+ }
+ async function pickRect(title,{kinds:withKind=false}={}){
+  const pic=rectable()?null:await picture(),drawable=rectable()||!!pic;
   $("rect-title").textContent=title;$("rect-kind-row").hidden=!withKind;$("rect-name-row").hidden=withKind;$("rect-name").value="";$("rect-error").textContent="";
-  const box=$("rect-map"),k=unit();box.replaceChildren();box.hidden=!rectable();$("rect-hint").textContent=rectable()?"Проведите по карте от угла до угла. Точные размеры можно поправить ниже.":"Рисунок этой карты не привязан к координатам робота, поэтому зона задаётся числами в миллиметрах от станции.";
+  const box=$("rect-map"),k=unit(),to=pic?pic.to:p=>p.map(n=>n*k),from=pic?pic.from:p=>p.map(n=>n/k);box.replaceChildren();box.hidden=!drawable;$("rect-form").querySelector("details").open=!drawable;$("rect-hint").textContent=drawable?"Проведите по карте от угла до угла. Точные размеры можно поправить ниже.":"Рисунок этой карты не привязан к координатам робота, поэтому зона задаётся числами в миллиметрах от станции.";
   const put=r=>["rect-x1","rect-y1","rect-x2","rect-y2"].forEach((id,i)=>$(id).value=Math.round(r[i]));
   const pos=mapData.raw_positions?.deebot;if(pos)put([pos[0]-750,pos[1]-750,pos[0]+750,pos[1]+750]);else for(const id of ["rect-x1","rect-y1","rect-x2","rect-y2"])$(id).value="";
-  if(rectable()){
-   const v=mapSvg(mapData.rooms,{});v.querySelectorAll("polygon").forEach(p=>{const c=p.cloneNode();c.removeAttribute("role");c.removeAttribute("tabindex");c.classList.remove("selected");p.replaceWith(c)});
-   for(const z of zones)v.append(svg("polygon",{points:z.points.map(p=>p.map(x=>x/k).join(",")).join(" "),class:"robot-zone "+z.kind}));
-   const r=svg("rect",{class:"rect-draw",width:0,height:0});v.append(r);box.append(v);let from=null;
+  if(drawable){
+   const v=pic?.v||mapSvg(mapData.rooms,{});v.querySelectorAll("polygon").forEach(p=>{const c=p.cloneNode();c.removeAttribute("role");c.removeAttribute("tabindex");c.classList.remove("selected");p.replaceWith(c)});
+   for(const z of zones)v.append(svg("polygon",{points:z.points.map(p=>from(p).join(",")).join(" "),class:"robot-zone "+z.kind}));
+   const r=svg("rect",{class:"rect-draw",width:0,height:0});if(pic)r.style.strokeWidth=pic.line;v.append(r);box.append(v);let start=null;
    const point=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(v.getScreenCTM().inverse());return [p.x,p.y]};
-   v.addEventListener("pointerdown",e=>{e.preventDefault();from=point(e);v.setPointerCapture(e.pointerId)});
-   v.addEventListener("pointermove",e=>{if(!from)return;const p=point(e),x=Math.min(p[0],from[0]),y=Math.min(p[1],from[1]),w=Math.abs(p[0]-from[0]),h=Math.abs(p[1]-from[1]);r.setAttribute("x",x);r.setAttribute("y",y);r.setAttribute("width",w);r.setAttribute("height",h);put([x*k,y*k,(x+w)*k,(y+h)*k])});
-   v.addEventListener("pointerup",()=>from=null);
+   v.addEventListener("pointerdown",e=>{e.preventDefault();start=point(e);v.setPointerCapture(e.pointerId)});
+   v.addEventListener("pointermove",e=>{if(!start)return;const p=point(e),x=Math.min(p[0],start[0]),y=Math.min(p[1],start[1]),w=Math.abs(p[0]-start[0]),h=Math.abs(p[1]-start[1]),a=to([x,y]),b=to([x+w,y+h]);r.setAttribute("x",x);r.setAttribute("y",y);r.setAttribute("width",w);r.setAttribute("height",h);put([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])])});
+   v.addEventListener("pointerup",()=>start=null);
   }
   dialog.showModal();return new Promise(r=>resolveRect=r);
  }

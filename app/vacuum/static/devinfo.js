@@ -10,7 +10,7 @@
    if(!d.available){box.hidden=false;box.textContent=d.reason;return}
    const parts=[[d.manufacturer,d.model].filter(Boolean).join(" ")||"Модель не сообщается",
     d.model_id?"класс устройства "+d.model_id:"",d.sw_version?"прошивка "+d.sw_version:"прошивка ещё не сообщена"].filter(Boolean);
-   box.hidden=false;box.textContent="Робот: "+parts.join(" · ")+(d.t30_family?". Семейство T30: встроенному Home Assistant Vacuum сам ставит команды V2, которые понимает эта прошивка; для своего Home Assistant — ecovacs_t30c_patch.py.":".");
+   box.hidden=false;box.textContent="Робот: "+parts.join(" · ")+(d.t30_family?". Прошивка понимает команды второго поколения; встроенный Home Assistant уже умеет их отправлять.":".");
   }catch(e){box.hidden=false;box.textContent="Модель и прошивку узнать не удалось: "+e.message}
  }
  window.addEventListener("hashchange",load);document.addEventListener("DOMContentLoaded",load);load();

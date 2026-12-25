@@ -92,7 +92,7 @@
   $("drive-trail").setAttribute("points",trail.map(q=>q.join(",")).join(" "));
   setText("drive-pose",sim?`X ${Math.round(p.x)}, Y ${Math.round(p.y)} · курс ${Math.round(p.heading)}° · ${p.moving?"едет":"стоит"}`:
    `X ${mm(p.x)} м, Y ${mm(p.y)} м`+(p.heading==null?"":` · курс ${Math.round(p.heading)}°`)+(d.pose_age_s!=null?` · ${d.pose_age_s<5?"только что":d.pose_age_s+" с назад"}`:"")+(p.invalid?" · робот не уверен, где он: нужна перелокализация":""));
-  setText("drive-pose-note",sim?"Линия — путь робота.":at?"Линия — путь робота.":"Карта робота недоступна, поэтому показан только курс: стрелка — куда смотрит робот.");
+  setText("drive-pose-note",sim||at?(trail.length>1?"Линия — путь робота.":""):"Карта робота недоступна, поэтому показан только курс: стрелка — куда смотрит робот.");
  }
  function driveReason(){
    const s=current.state;
@@ -103,7 +103,7 @@
    if(available===null)return "Проверяем, доступно ли ручное управление…";
    if(!available)return "Ручное управление недоступно для этого подключения.";
    if(current.workflow_active)return "Выполняется программа уборки. Дождитесь её завершения или остановите робота.";
-   if(current.station_pending||!(s.station==="idle"||(experimental&&s.station==null)))return "Дождитесь, пока станция освободится.";
+   if(current.station_pending||!(s.station==="idle"||isDrying()||(experimental&&s.station==null)))return "Дождитесь, пока станция освободится.";
    if(!["idle","docked"].includes(s.status))return "Робот занят. Дождитесь завершения задачи или нажмите «Стоп».";
    if(s.battery==null&&!experimental)return "Нет данных о заряде. Обновите состояние робота.";
    if(s.battery!=null&&s.battery<20)return "Низкий заряд. Зарядите робота хотя бы до 20%.";

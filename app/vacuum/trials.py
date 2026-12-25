@@ -70,6 +70,14 @@ def russian(text):
     return WORDS.get(text, text)
 
 
+STATES = {"docked": "на станции", "idle": "стоит", "cleaning": "убирает", "returning": "возвращается", "paused": "на паузе", "servicing": "на станции по ходу уборки", "moving": "едет", "error": "ошибка", "washing": "моет мопы", "drying": "сушит мопы", "emptying": "опустошает", "image": "картинка", "geometry": "контуры", "vector": "контуры"}
+
+
+def plain(text):
+    """States are shown to the person in words; the raw values stay in the facts of the test."""
+    return re.sub(r"«([a-z]+)»|(?<=: )([a-z]+)\b", lambda m: ("«" + STATES[m[1]] + "»" if m[1] in STATES else m[0]) if m[1] else STATES.get(m[2], m[0]), text)
+
+
 class Halt(Exception):
     """The whole run ends (the person, a lost connection)."""
 
@@ -110,7 +118,7 @@ class Ctx:
 
     def check(self, name, ok, detail=""):
         """ok: True proved, False disproved, None neither."""
-        self.checks.append({"name": name, "ok": ok, "detail": str(detail)[:400]}); return ok
+        self.checks.append({"name": name, "ok": ok, "detail": plain(str(detail))[:400]}); return ok
 
     def see(self):
         s = self.e.state or {}
@@ -510,8 +518,9 @@ async def answer(body: Answer, req: Request):
 
 
 @router.get("/runs/{id}")
-async def one(id: str, req: Request):
+async def one(id: str, req: Request, brief: bool = False):
     r = of(req).load(id)
+    if brief: return {"id": r["id"], "status": r["status"], "counts": counts(r["tests"]), "tests": [{k: t[k] for k in ("id", "group", "title", "verdict", "note", "seconds")} for t in r["tests"]]}
     return {**{k: v for k, v in r.items() if k not in ("plan", "tests")}, "counts": counts(r["tests"]), "tests": [{k: v for k, v in t.items() if k not in ("poses", "requests", "states")} | {"states": t["states"][:40], "requests": [x for x in t["requests"] if x["problem"] or not x.get("wanted", True)][:20], "commands": t["commands"][:60]} for t in r["tests"]]}
 
 

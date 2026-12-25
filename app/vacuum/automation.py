@@ -207,7 +207,7 @@ async def advice(req:Request):
         if s.get("battery") is not None and s["battery"]<30: items.append({"title":"Низкий заряд","detail":"Проверьте возможность возвращения на станцию.","page":"dock"})
         if s.get("status")=="error": items.append({"title":"Ошибка робота","detail":"Проверьте устройство и журнал диагностики.","page":"diagnostics"})
         if s.get("status") in ("idle","docked"): items.append({"title":"Выберите задачу","detail":"Можно подготовить миссию или выбрать комнаты.","page":"missions"})
-    if e.station.active():items.append({"title":"Проверьте станцию","detail":"Операция обслуживания ещё не разрешена.","page":"dock"})
+    if e.station.pending():items.append({"title":"Проверьте станцию","detail":"Операция обслуживания ещё не разрешена.","page":"dock"})
     if any(t["overdue"] for t in e.station.tasks()):items.append({"title":"Обслуживание станции","detail":"Наступил срок ручной проверки. Откройте список ухода.","page":"dock"})
     if not e.db.rows("SELECT 1 FROM map_plans LIMIT 1"): items.append({"title":"Создайте план","detail":"Снимок карты и калибровка откроют пространственные измерения.","page":"mapstudio"})
     return {"items":items}

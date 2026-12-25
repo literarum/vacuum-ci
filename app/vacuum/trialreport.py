@@ -93,7 +93,9 @@ def findings(trials, r):
         mid = times[len(times) // 2]; add("bad" if mid > 6000 else "warning" if mid > 3000 else "good", "Скорость ответа на команду", "Половина команд — быстрее " + str(mid) + " мс, самая долгая — " + str(times[-1]) + " мс, всего " + str(len(times)) + ".")
     problems = [x for x in rows if x["kind"] == "exchange" and x.get("problem")]
     if problems: add("warning", "Home Assistant не выполнил запросов: " + str(len(problems)), "; ".join(sorted({x["path"] + " — " + str(x["status"] or x["problem"]) for x in problems}))[:700])
-    if tests.get("link.bridge", {}).get("verdict") in ("failed", "partial"): add("bad", "Ответы робота видны не полностью", tests["link.bridge"]["note"], "Закройте Vacuum через его меню и запустите снова: он перезапустит встроенный Home Assistant с новым мостом.")
+    link = tests.get("link.bridge", {}); wrong = [x["name"] for x in link.get("checks", []) if x["ok"] is False]
+    if any(x.startswith("Мост") for x in wrong): add("bad", "Ответы робота видны не полностью", link["note"], "Закройте Vacuum через его меню и запустите снова: он перезапустит встроенный Home Assistant с новым мостом.")
+    elif wrong: add("warning", "Новости от робота приходят с опозданием", link["note"], "Vacuum узнаёт о переменах опросом, а не сразу. Перезапустите Vacuum; если не помогло, проверьте адрес Home Assistant в «Настройки» → «Подключение».")
     bad = [t for t in r["tests"] if t["verdict"] == "failed"]
     move = [t for t in bad if t["group"] in ("motion", "series", "work")]
     if move and all("начал" in t["note"].lower() for t in move[:3]): add("bad", "Робот не начинает движение", move[0]["note"], "Проверьте, поднимаются ли мопы, нет ли неполадки на самом роботе и начинает ли он уборку из приложения ECOVACS HOME.")

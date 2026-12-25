@@ -900,11 +900,21 @@ class HomeAssistant:
         return parse_pose(r)
     async def close(self): await self.http.aclose()
 
+ROOM_WORDS={"kitchen":"Кухня","living room":"Гостиная","livingroom":"Гостиная","bedroom":"Спальня","master bedroom":"Главная спальня","dining room":"Столовая",
+    "diningroom":"Столовая","bathroom":"Ванная","toilet":"Туалет","corridor":"Коридор","hallway":"Коридор","hall":"Холл","study":"Кабинет","study room":"Кабинет","office":"Кабинет",
+    "balcony":"Балкон","kids room":"Детская","children's room":"Детская","nursery":"Детская","laundry":"Прачечная","laundry room":"Прачечная","storage":"Кладовая","storage room":"Кладовая",
+    "closet":"Гардеробная","cloakroom":"Гардеробная","gym":"Спортзал","garage":"Гараж","guest room":"Гостевая","lounge":"Гостиная","entrance":"Прихожая","default":""}
+def room_word(name):
+    """The kinds of room the integration names in English; a name the person gave stays as it is."""
+    m=re.fullmatch(r"([A-Za-z][A-Za-z' _]*?)[ _]?(\d{0,2})",name)
+    word=ROOM_WORDS.get(m[1].replace("_"," ").lower()) if m else None
+    return name if word is None else " ".join(x for x in (word,m[2]) if x)
+
 def room_names(rows):
     """Names a person can read. A T30C whose rooms were never named reports «», « 2», « 3» (the kind of
     room is empty and only the number is left): they become «Комната 1», «Комната 2», «Комната 3».
     Two rooms never share a name."""
-    rows=[(k," ".join(str(n or "").split())) for k,n in rows]
+    rows=[(k,room_word(" ".join(str(n or "").split()))) for k,n in rows]
     taken={n for _,n in rows if n and not n.isdigit()}|{"Комната "+n for _,n in rows if n.isdigit()}
     out=[]; used=set(); free=1
     for k,n in rows:

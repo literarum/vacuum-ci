@@ -97,7 +97,7 @@ def test_unnamed_rooms_get_names_a_person_can_read(monkeypatch):
     assert room_names([("1", "Кухня"), ("2", "Кухня")]) == [("1", "Кухня"), ("2", "Кухня (№ 2)")]
     async def go():
         p = Home().provider(monkeypatch); names = [r["name"] for r in (await p.map())["rooms"]]; await p.close(); return names
-    assert asyncio.run(go()) == ["Комната 1", "Комната 2", "Комната 3", "Kitchen"]
+    assert asyncio.run(go()) == ["Комната 1", "Комната 2", "Комната 3", "Кухня"]
 
 
 def test_twenty_thousand_five_is_not_unsupported(monkeypatch, tmp_path):
