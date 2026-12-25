@@ -2928,3 +2928,4 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
 }
 dialog button[aria-label^="Закрыть"]{border-radius:50%}
 #trials .trials-verdict{height:auto;padding:12px 14px}
+@media (max-width:640px){.ctl-tabs button{white-space:normal;line-height:1.2;padding-left:6px;padding-right:6px}}
