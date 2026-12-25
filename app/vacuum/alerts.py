@@ -198,9 +198,9 @@ class Alerts:
         if d: self.raise_(key, d[1], d[2], level=d[3], code=str(s.get("error")))
         # battery low away from the dock
         b = s.get("battery")
-        if b is not None and b <= 15 and s.get("status") not in ("docked", "returning"):
+        if b is not None and b <= 15 and s.get("status") not in ("docked", "returning", "servicing"):
             self.raise_("battery", "Заряд " + str(round(b)) + "%, робот не на станции", "Отправьте его на станцию или поставьте вручную.", level="warning")
-        elif b is None or b > 20 or s.get("status") in ("docked",):
+        elif b is None or b > 20 or s.get("status") in ("docked", "servicing"):
             self.clear("battery")
         # watchdog alerts end when the robot works normally again
         if s.get("status") != "cleaning" or not getattr(e.coverage, "stuck_reported", False): self.clear("watch:stuck")

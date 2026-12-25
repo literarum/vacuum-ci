@@ -156,7 +156,7 @@ class DriveManager:
         if hasattr(self.e.p,"driven"): self.e.p.driven()
         return self.status()
     async def cloud_pulse(self,p):
-        if self.e.workflows.active() or self.e.state.get("status") in ("cleaning","returning","error"):
+        if self.e.workflows.active() or self.e.state.get("status") in ("cleaning","returning","servicing","error"):
             self.release(); raise HTTPException(409,"Manual session interrupted")
         self.seq=p.seq; self.last_pulse=self.clock(); self.deadline=self.clock()+LEASE_SECONDS
         if p.direction!=self.direction: self.direction=p.direction; self.direction_at=self.clock()

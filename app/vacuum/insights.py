@@ -9,7 +9,7 @@ import json, time
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 
-ACTIVE={"cleaning","paused","returning","mapping"}
+ACTIVE={"cleaning","paused","returning","mapping","servicing"}
 STARTS={"cleaning","mapping"}   # a plain "return to dock" from idle is not a cleaning session
 ENDED={"idle","docked","error"}
 GAP_SECONDS=30*60          # no observation for this long = session boundary we cannot see across

@@ -661,7 +661,7 @@ class Explore:
                                   "Поставьте его на станцию.")
         if status == "error":
             return await self.end(s, "failed", "Робот сообщил об ошибке (" + str(st.get("error")) + ") — подробности в оповещении.")
-        if status == "cleaning" and not r["seen"]: r["seen"] = now
+        if status in ("cleaning", "servicing") and not r["seen"]: r["seen"] = now
         if not r["seen"]:
             # The command ledger knows when the robot was seen cleaning after this visit's start
             # (engine.watch_outcome), even if the whole zone fitted between two of our reads.
@@ -677,7 +677,7 @@ class Explore:
                 self._target_by(s, r["target"])["status"] = "stuck"
                 s["phase"] = "go"; s["run"] = None; self.log(s, "Робот не начал поездку за 3 минуты — пропускаю эту границу.")
             return s
-        if status in ("cleaning", "paused"):
+        if status in ("cleaning", "paused", "servicing"):
             if now - r["seen"] > VISIT_LIMIT:
                 await self.send(s, "stop", {}, "long-" + str(s["visits"]))
                 self.log(s, "Поездка идёт больше часа — остановил её.")

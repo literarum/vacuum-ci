@@ -742,7 +742,7 @@ class Door(BaseModel):
 # It stops (and says why) on a robot error, a refused or uncertain command, a run that never
 # starts, a timeout, or the person taking manual control. Waiting for charge is not an error.
 # ---------------------------------------------------------------------------------------------
-RUNNING=("cleaning","paused","returning","moving")
+RUNNING=("cleaning","paused","returning","moving","servicing")
 START_GRACE=180          # a dispatched run must show up as «cleaning» within 3 minutes
 RUN_LIMIT=4*3600         # one pass longer than 4 hours is treated as stuck
 CHARGE_LIMIT=6*3600      # waiting for the battery to reach the mission minimum
@@ -895,7 +895,7 @@ async def auto_one(e,r):
                 return note(e,r,"Робот вернулся раньше времени ("+str(s.get("completion"))+"). Обычно он продолжает сам после зарядки — жду.",event=False)
             ctx.pop("run",None)
             return await auto_step(e,r)
-        return note(e,r,"Робот убирает…" if status=="cleaning" else "Робот на паузе — жду продолжения." if status=="paused" else "Робот возвращается на станцию…",event=False)
+        return note(e,r,"Робот убирает…" if status=="cleaning" else "Робот на паузе — жду продолжения." if status=="paused" else ((e.state.get("cleaning_job") or {}).get("text") or "Робот на станции")+"." if status=="servicing" else "Робот возвращается на станцию…",event=False)
     if kind=="verify_dock":
         if status=="docked": return await auto_step(e,r)
         since=ctx.setdefault("dock_since",now)

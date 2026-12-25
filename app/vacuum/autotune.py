@@ -27,7 +27,7 @@ POWER_ALIASES = {"quiet": ("quiet", "silent", "eco"), "standard": ("standard", "
 
 LABELS = {"work_mode": "режим работы", "water_flow": "расход воды", "carpet_boost": "усиление на коврах", "continuous": "продолжение после зарядки",
           "border_switch": "обработка границ", "mop_expand": "моп у плинтусов", "scrub_mode": "интенсивность мытья",
-          "mop_wash_mode": "мойка мопов", "wash_interval": "частота мойки мопов"}
+          "clean_count": "число проходов", "mop_wash_mode": "мойка мопов", "wash_interval": "частота мойки мопов"}
 
 
 def pick_power(want, options):
@@ -62,6 +62,7 @@ def wanted(settings):
     if settings.get("continuous"): out.append(("extra", "continuous", True, "продолжение после зарядки"))
     if settings.get("wash_deep"):
         out += [("extra", "mop_wash_mode", ("deep", "intensive"), "глубокая мойка мопов"), ("extra", "wash_interval", ("by_room",), "мойка мопов после каждой комнаты")]
+    if settings.get("passes"): out.append(("extra", "clean_count", settings["passes"], "проходов: " + str(settings["passes"])))
     if "mode" in settings: out.append(("extra", "work_mode", ("mode", settings["mode"]), "режим: " + MODE_NAMES[settings["mode"]]))
     return out
 

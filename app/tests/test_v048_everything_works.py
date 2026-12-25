@@ -72,7 +72,7 @@ def test_spot_clean_is_a_square_around_the_robot(monkeypatch):
     async def go():
         assert "spot" in await p.capabilities()
         await p.execute("spot", {})
-        assert raw(sent, "clean_V2") == [{"act": "start", "content": {"type": "customArea", "value": "450,-1050,1950,450", "count": 1, "donotClean": 0, "total": 0}, "mode": "", "router": "plan"}]
+        assert raw(sent, "clean_V2") == [{"act": "start", "content": {"type": "freeClean", "value": "3,null,450,-1050,1950,450"}}]
     asyncio.run(go())
 
 
@@ -99,7 +99,7 @@ def test_rooms_clean_in_the_chosen_mode(monkeypatch):
         await p.capabilities()
         await p.execute("rooms", {"rooms": ["1"], "revision": "r1", "mode": 3})
         assert raw(sent, "setWorkMode") == [{"mode": 3}]
-        assert raw(sent, "clean_V2")[0]["content"]["type"] == "spotArea"
+        assert raw(sent, "clean_V2")[0]["content"]["type"] == "freeClean"
         with pytest.raises(ControlRejected): await p.execute("mode", {"value": 7})
     asyncio.run(go())
 

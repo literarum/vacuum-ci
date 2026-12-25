@@ -107,6 +107,8 @@ class Store:
         from .advanced_workflow import init as init_advanced
         init_advanced(self.db)
         init_station(self.db)
+        from . import plans, recipes, visits
+        plans.init(self.db); recipes.init(self.db); visits.init(self.db); self.db.commit()
         from .consumables import init as init_consumables
         init_consumables(self.db)
         uptime_health.init(self)
@@ -149,7 +151,8 @@ class Store:
             self.db.execute("DELETE FROM commands WHERE rowid <= (SELECT rowid FROM commands ORDER BY rowid DESC LIMIT 1 OFFSET 20000) AND status!='dispatching'")
 
 # What a movement command must lead to (Home Assistant vacuum states).
-OUTCOME_EXPECT={"start":("cleaning",),"rooms":("cleaning",),"spot":("cleaning",),"zone":("cleaning",),"resume":("cleaning",),
+STARTED=("cleaning","servicing")       # «servicing»: the robot washes its mops on the station first (jobs.py)
+OUTCOME_EXPECT={"start":STARTED,"rooms":STARTED,"spot":STARTED,"zone":STARTED,"resume":STARTED,
                 "pause":("paused",),"stop":("idle","docked"),"dock":("returning","docked"),"cancel_dock":("idle","paused")}
 
 def rejection_reason(log):
@@ -191,6 +194,14 @@ class Engine:
         from .chassis import Chassis
         self.chassis=Chassis(self)
         if hasattr(self.p,"controls"): self.p.controls.firmware=self.firmware
+        # v0.54
+        from .jobs import Jobs
+        from .senses import Senses
+        from .visits import Visits
+        from .plans import Plans
+        from .passport import Passport
+        from .robotside import RobotSide
+        self.jobs=Jobs(self); self.senses=Senses(self); self.visits=Visits(self); self.plans=Plans(self); self.passport=Passport(self); self.robotside=RobotSide(self)
         self.refresh_hint=asyncio.Event(); self.ha_stream_connected=False; self.background=False
         # v0.36: "accepted" is not "done". After a movement command Vacuum watches the robot's
         # state; ha_log (set for the built-in Home Assistant) explains a silent rejection.
@@ -211,6 +222,8 @@ class Engine:
         try:
             state=await self.p.read()
             if state.get("status") in ("unknown","unavailable",None): raise ProviderError("Device state unavailable")
+            state=self.jobs.apply(state)           # v0.54: a wash or recharge in the middle is not the end
+            if hasattr(self.p,"job_open"): self.p.job_open=self.jobs.open
             old=self.state.get("status")
             if not self.online: self.db.event("connection",{"status":"online"})
             self.state=state; self.online=True; self.error=None; self.last_good=time.monotonic()
@@ -219,7 +232,7 @@ class Engine:
                 except (ProviderError,ValueError,TypeError,KeyError,AttributeError): self.caps={}
             if state.get("status") not in ("idle","docked"): self.pending_start_until=0
             if old!=state.get("status"):
-                self.db.event("state",{"from":old,"to":state.get("status")}); self.mopcare.observe(old,state.get("status")); self.follow.observe(old,state.get("status"))
+                self.db.event("state",{"from":old,"to":state.get("status")}); self.visits.observe(old,state.get("status")); self.mopcare.observe(old,state.get("status")); self.follow.observe(old,state.get("status"))
             if now-self.last_save>=15 or old!=state.get("status"):
                 self.db.write("INSERT INTO telemetry(at,data) VALUES(?,?)",(stamp(),json.dumps(state))); self.last_save=now; self.db.prune()
         except (ProviderError,ValueError,TypeError,KeyError,AttributeError):
@@ -232,6 +245,7 @@ class Engine:
     async def refresh_map(self):
         try:
             self.map_data=await self.p.map(); self.last_map=time.monotonic(); self.map_failed=False
+            if self.map_data.get("rooms") and self.caps and "rooms" not in self.caps: self.caps=await self.p.capabilities()    # the first map brings «комнаты» at once
             if getattr(self,"alerts",None): self.alerts.map_check(self.map_data)
             return {**self.map_data,"stale":False}
         except (ProviderError,ValueError,TypeError,KeyError,AttributeError):
@@ -306,16 +320,20 @@ class Engine:
                 try: validate_value(self.p.controls.get(k),c.args.get("value"))
                 except ProviderError: raise HTTPException(422,"Invalid control value") from None
 
+        if c.action in ("start","rooms","spot","zone"): self.jobs.begin()
+        if c.action in ("stop","dock"): self.jobs.ending()
         operation=station_action(c)
         if operation: self.station.begin(c,operation)
         else: self.db.write("INSERT INTO commands VALUES(?,?,?,?,?,?)",(c.key,stamp(),c.action,args,"dispatching",""))
         try:
             await self.p.execute(c.action,c.args)
             result="acknowledged"; detail="Provider accepted; physical result not proven"
+            if c.action in ("rooms","start"): self.visits.begin(c.args.get("rooms") or [],whole=c.action=="start",passes=c.args.get("count") or 1)
+            elif c.action in ("stop","dock"): self.visits.stop()
         except ControlRejected as exc:
             # v0.43: a refusal by the robot's firmware is said in its own words (firmware.py).
             if c.action in ("start","rooms","spot","zone"):
-                self.pending_start_until=0
+                self.pending_start_until=0; self.jobs.cancel()
             why=str(exc); result="rejected"; detail=why[:200] if any("а"<=ch<="я" for ch in why.lower()) else "Control validation failed before dispatch"
         except (ProviderError,OSError,ValueError,TypeError,KeyError,AttributeError):
             result="uncertain"; detail="Provider error; inspect state before retrying"
@@ -365,6 +383,7 @@ class Engine:
         if self.waiting!=(key,action):
             return
         self.waiting=None
+        if action in ("rooms","spot","zone") and status in ("verified","no_effect"): self.firmware.outcome(status=="verified")
         self.db.write("UPDATE commands SET status=?,detail=? WHERE key=? AND status='acknowledged'",(status,detail,key))
         self.db.event("command",{"action":action,"status":status,**({"detail":detail} if detail else {})})
 
@@ -410,6 +429,8 @@ class Engine:
         except Exception as exc: log.warning("chassis: %s",type(exc).__name__)
         await self.tick_schedules(datetime.now(timezone.utc))
         await tick_rules(self,datetime.now(timezone.utc))
+        try: await self.plans.tick(datetime.now(timezone.utc))
+        except (ProviderError,ValueError,TypeError,KeyError) as exc: log.warning("plans: %s",type(exc).__name__)
         await self.run_deferred(datetime.now(timezone.utc))
         uptime_health.record(self)
     async def tick_schedules(self,now):
@@ -485,6 +506,10 @@ class Engine:
                 await asyncio.sleep(max(0,2-(time.monotonic()-self.last_poll)))
             else:
                 await asyncio.sleep(2 if self.p.name=="simulator" else 30)
+
+def run_view(e):
+    from .recipes import view
+    return view(e)
 
 def shell_path(path):
     """The interface itself (HTML, scripts, styles, icons): public, compressible, revalidated."""
@@ -665,6 +690,7 @@ def create_app(provider=None,db_path=None,token=None,background=True):
                 "alerts":e.alerts.list(),
                 "here":e.here.summary(),"explore":e.explore.summary(),"sensing":e.sensing.summary(),"remote_offer":e.remote.public(),"guard":e.guard.public()["question"],
                 "start_pending":wait>0,"start_wait_seconds":min(120,int(wait)+1) if wait else 0,
+                "run":run_view(e),"presence":e.senses.away(),
                 "confirming_action":e.waiting[1] if e.waiting else None,
                 "ha_stream_connected":e.ha_stream_connected,
                 "quiet_hours_active":quiet.active(e.db),
@@ -771,14 +797,15 @@ def create_app(provider=None,db_path=None,token=None,background=True):
     async def csv_export(req:Request):
         f=io.StringIO(); w=csv.writer(f); w.writerow(["timestamp","status","battery","area_m2","seconds"])
         for r in engine(req).db.rows("SELECT * FROM telemetry ORDER BY id"):
-            s=json.loads(r["data"]); w.writerow([r["at"],s.get("status") if s.get("status") in ("idle","docked","cleaning","paused","returning","mapping","error") else "other",s.get("battery"),s.get("area"),s.get("seconds")])
+            s=json.loads(r["data"]); w.writerow([r["at"],s.get("status") if s.get("status") in ("idle","docked","cleaning","paused","returning","mapping","servicing","error") else "other",s.get("battery"),s.get("area"),s.get("seconds")])
         name="vacuum-telemetry-"+datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")+".csv"
         return Response(f.getvalue(),media_type="text/csv",headers={"Content-Disposition":f"attachment; filename={name}"})
     @app.get("/api/schedules.ics")
     async def calendar_export(req:Request):
         from .calendar_export import render
         db=engine(req).db
-        rows,settings=db.schedules(),quiet.settings(db)
+        from .plans import calendar_rows
+        rows,settings=db.schedules()+calendar_rows(engine(req)),quiet.settings(db)
         try:
             body=await asyncio.to_thread(render,rows,settings,datetime.now(timezone.utc))
         except ValueError:
@@ -927,6 +954,12 @@ def create_app(provider=None,db_path=None,token=None,background=True):
     app.include_router(lan_access.pair_router)
     app.include_router(ha_login_router)
     app.include_router(automation_router)
+    from .recipes import router as recipes_router
+    from .plans import router as plans_router
+    from .senses import router as senses_router
+    from .passport import router as passport_router
+    from .robotside import router as robotside_router
+    for r in (recipes_router,plans_router,senses_router,passport_router,robotside_router): app.include_router(r)
     app.include_router(drive_router)
     app.include_router(mission_router)
     from .anywhere import router as here_router

@@ -97,7 +97,7 @@ def mqtt(config, event):
 
 LABELS = {
     "online":"связь восстановлена", "offline":"нет связи", "docked":"на станции",
-    "idle":"ожидание", "paused":"пауза", "cleaning":"уборка", "returning":"возврат на станцию",
+    "idle":"ожидание", "paused":"пауза", "cleaning":"уборка", "returning":"возврат на станцию", "servicing":"на станции посреди уборки",
     "error":"ошибка", "verified":"подтверждено", "rejected":"отклонено", "failed":"сбой",
     "resolved":"проблема устранена", "warning":"предупреждение", "danger":"опасность",
     "acknowledged":"принято", "uncertain":"результат неизвестен", "stopped":"остановлено",

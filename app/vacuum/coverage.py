@@ -36,7 +36,7 @@ from .providers import ProviderError, stamp
 log = logging.getLogger("vacuum.coverage")
 
 router = APIRouter(prefix="/api/coverage")
-WORKING = ("cleaning", "returning", "paused")
+WORKING = ("cleaning", "returning", "paused", "servicing")
 CLEAN_WIDTH_M = 0.30        # T30-class: main brush plus side brush sweep, conservative
 UNITS_PER_M = 1000          # robot frame is millimetres
 STUCK_SECONDS = 180
@@ -140,7 +140,7 @@ class Recorder:
         self.run = None; self.last = -1e9; self.fast_until = 0.0
         self.ended_at = None; self.off_until = 0.0
         self.stuck_reported = False; self.stuck_at = (0.0, 0.0); self.invalid = 0
-        self.purpose = None; self.mission = None
+        self.purpose = None; self.mission = None; self.last_pose = None
         self.seg = 0; self.gap = False; self.last_t = 0.0; self.flushed = True; self.pending = False
 
     def fast(self, seconds=6 * 3600, mission=None, purpose=None):
@@ -220,6 +220,7 @@ class Recorder:
         e = self.e
         count = e.db.rows("SELECT points FROM pose_runs WHERE id=?", (self.run,))[0]["points"]
         trail = pose.get("trail") or [(pose["x"], pose["y"])]
+        self.last_pose = {"x": trail[-1][0], "y": trail[-1][1]}
         if count >= MAX_POINTS: return
         rows = []
         for x, y in trail[:MAX_POINTS - count]:

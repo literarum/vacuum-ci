@@ -59,7 +59,7 @@ def ha(monkeypatch, attrs, segments):
     return p, sent
 
 
-def test_ecovacs_rooms_with_app_names_and_spot_area(monkeypatch):
+def test_ecovacs_rooms_with_app_names_and_free_clean(monkeypatch):
     segs = [{"id": "77_1", "name": "Гостиная", "group": "Квартира"}, {"id": "77_3", "name": "Кухня", "group": "Квартира"},
             {"id": "12_1", "name": "Дача", "group": "Дача"}]
     p, sent = ha(monkeypatch, {"rooms": {"gostinaia": 1, "kukhnia": 3}}, segs)
@@ -70,7 +70,7 @@ def test_ecovacs_rooms_with_app_names_and_spot_area(monkeypatch):
         assert "rooms" in await p.capabilities()
         await p.execute("rooms", {"rooms": ["3", "1"], "revision": m["revision"]})
         assert sent == [("/api/services/vacuum/send_command", {"entity_id": "vacuum.t30c", "command": "clean_V2", "params":
-                         {"act": "start", "content": {"type": "spotArea", "value": "3,1", "count": 1, "donotClean": 0, "total": 0}, "mode": "", "router": "plan"}})]
+                         {"act": "start", "content": {"type": "freeClean", "value": "1,3;1,1"}}})]
         with pytest.raises(ControlRejected): await p.execute("rooms", {"rooms": ["9"], "revision": m["revision"]})
         with pytest.raises(ControlRejected): await p.execute("rooms", {"rooms": ["1"], "revision": "old"})
     asyncio.run(go())

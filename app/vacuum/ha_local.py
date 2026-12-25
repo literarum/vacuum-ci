@@ -459,10 +459,22 @@ class LocalHA:
             http="http:\n  server_host: %s\n  server_port: %d\n" % (host,self.port)
         else: http="http:\n  server_port: 8123\n"
         return ("# Created by Vacuum. Home Assistant listens only on this computer.\n"
-                "homeassistant:\n  name: Vacuum\n"+http+"frontend:\n"+LOGGER)
+                "homeassistant:\n  name: Vacuum\n"+http+"frontend:\n"+LOGGER+("vacuum_bridge:\n" if self.bridge_ready else ""))
+
+    # v0.54: Vacuum's own component (vacuum/ha_bridge) that returns the robot's answers. It is named
+    # in configuration.yaml only after its files are in place, so a failed copy never costs a start.
+    BRIDGE=("__init__.py","manifest.json"); BRIDGE_DIR=Path(__file__).with_name("ha_bridge")
+    bridge_ready=False
+
+    def write_bridge(self,base=None):
+        folder=(base or self.config_dir)/"custom_components"/"vacuum_bridge"; folder.mkdir(parents=True,exist_ok=True)
+        for name in self.BRIDGE: (folder/name).write_text((self.BRIDGE_DIR/name).read_text(encoding="utf-8"),encoding="utf-8")
+        return folder
 
     def write_config(self,engine):
         self.config_dir.mkdir(parents=True,exist_ok=True)
+        try: self.write_bridge(); self.bridge_ready=True
+        except OSError as exc: self.bridge_ready=False; log.warning("bridge not written: %s",exc)
         f=self.config_dir/"configuration.yaml"
         if not f.exists() or f.read_text(encoding="utf-8").startswith("# Created by Vacuum"):
             f.write_text(self.config_text(engine),encoding="utf-8")
@@ -744,6 +756,12 @@ class LocalHA:
         if mcode==0 and "mirrored" in wsl_text(mode).lower(): ip=None
         self.wsl_ip=ip
         src=self.base/"wsl-configuration.yaml"; self.base.mkdir(parents=True,exist_ok=True)
+        try:
+            folder=self.write_bridge(self.base)
+            code,_=await self.wsl("sh","-c",f'mkdir -p {WSL_HOME}/config/custom_components && rm -rf {WSL_HOME}/config/custom_components/vacuum_bridge && '
+                                  f'cp -r "{wsl_path(folder)}" {WSL_HOME}/config/custom_components/vacuum_bridge',timeout=60)
+            self.bridge_ready=code==0
+        except OSError as exc: self.bridge_ready=False; log.warning("bridge not written: %s",exc)
         src.write_text(self.config_text("wsl",("127.0.0.1",ip) if ip else ("127.0.0.1",)),encoding="utf-8")
         await self.wsl("sh","-c",f'mkdir -p {WSL_HOME}/config && f={WSL_HOME}/config/configuration.yaml && '
                        f'{{ [ ! -e "$f" ] || head -1 "$f" | grep -q "^# Created by Vacuum"; }} && '
@@ -961,6 +979,9 @@ class LocalHA:
         await self.docker_copy_config()
 
     async def docker_copy_config(self):
+        # configuration.yaml names the bridge, so its files go first.
+        code,out=await self.run("docker","cp",str(self.config_dir/"custom_components"),CONTAINER+":/config/",timeout=60)
+        if code: raise RuntimeError("Docker не принял настройки Home Assistant: "+out[-300:])
         code,out=await self.run("docker","cp",str(self.config_dir/"configuration.yaml"),CONTAINER+":/config/configuration.yaml",timeout=60)
         if code: raise RuntimeError("Docker не принял настройки Home Assistant: "+out[-300:])
 

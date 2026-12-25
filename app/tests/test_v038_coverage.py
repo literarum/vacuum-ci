@@ -1,5 +1,5 @@
 """v0.38 «Комбайн»: own coverage track, gap analysis, zone gap fill, watchdog, thorough rescan."""
-import asyncio, json
+import asyncio, json, time
 from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
@@ -50,20 +50,24 @@ def test_breaks_are_not_lines():
 
 def test_zone_command_is_validated():
     validate(Command(action="zone", args={"rect": [0, 0, 1000, 800], "count": 2}))
-    for bad in ({"rect": [0, 0, 0, 10]}, {"rect": [0, 0, 10]}, {"rect": [0, 0, 1.5, 9]}, {"rect": [0, 0, 10, 10], "count": 3},
+    for bad in ({"rect": [0, 0, 0, 10]}, {"rect": [0, 0, 10]}, {"rect": [0, 0, 1.5, 9]}, {"rect": [0, 0, 10, 10], "count": 5},
                 {"rect": [0, 0, 10, 10], "x": 1}, {"rect": [0, 0, 2_000_000, 10]}):
         with pytest.raises(HTTPException): validate(Command(action="zone", args=bad))
-    assert OUTCOME_EXPECT["zone"] == ("cleaning",)
+    assert OUTCOME_EXPECT["zone"] == ("cleaning", "servicing")
 
 
-def test_home_assistant_zone_uses_ecovacs_custom_area():
+def test_home_assistant_zone_uses_free_clean():
     sent = []
     ha = HomeAssistant.__new__(HomeAssistant)
     async def caps(): return {"zone": "experimental"}
     async def raw(c, params=None): sent.append((c, params)); return {"accepted": True}
-    ha.capabilities = caps; ha.raw = raw
+    passes = []
+    async def control(k, v): passes.append((k, v))
+    ha.capabilities = caps; ha.raw = raw; ha._bridge = False; ha._bridge_at = time.monotonic()
+    ha.controls = SimpleNamespace(firmware=None, sent={}, execute=control)
     asyncio.run(ha.execute("zone", {"rect": [-1200, 300, 800, 2100], "count": 2}))
-    assert sent == [("clean_V2", {"act": "start", "content": {"type": "customArea", "value": "-1200,300,800,2100", "count": 2, "donotClean": 0, "total": 0}, "mode": "", "router": "plan"})]
+    assert passes == [("clean_count", 2)]            # v0.54: passes are the robot's own setting
+    assert sent == [("clean_V2", {"act": "start", "content": {"type": "freeClean", "value": "3,null,-1200,300,800,2100"}})]
 
 
 def test_thorough_rescan_fills_every_gap_on_its_own(tmp_path):

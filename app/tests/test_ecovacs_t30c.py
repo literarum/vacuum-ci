@@ -26,8 +26,11 @@ def hw(tmp_path,**classes):
     return str(d)
 
 def test_plan_patches_only_the_old_t20_profile(tmp_path):
-    d=hw(tmp_path,x9ugz3=T20,qdajz8="from x import CleanV2\n",r0321c="# VACUUM-T30C\n")
-    assert t30.plan(d)=={"x9ugz3":"ok","qdajz8":"upstream","r0321c":"patched"}
+    d=hw(tmp_path,x9ugz3=T20,qdajz8="from x import CleanV2\n",r0321c="# VACUUM-T30C edition 2\n")
+    assert t30.plan(d)=={"x9ugz3":"ok","qdajz8":"upstream","r0321c":"patched","viq3mw":"absent"}
+    # v0.54: a patch of an older Vacuum is renewed from the kept original
+    (tmp_path/"hardware"/"r0321c.py").write_text("# VACUUM-T30C\n"); (tmp_path/"hardware"/"vacuum_t20_r0321c.py").write_text(T20)
+    assert t30.plan(d)["r0321c"]=="old"
 
 def test_unknown_profile_or_missing_t30c_is_left_alone(tmp_path):
     d=hw(tmp_path,x9ugz3=T20.replace("area=CleanArea","area=Other"))
