@@ -37,7 +37,11 @@ def unpack(value):
     if value.lstrip().startswith("["): raw = value.encode()
     else:
         b = base64.b64decode(value, validate=True)
-        raw = lzma.LZMADecompressor(lzma.FORMAT_ALONE).decompress(b[:9] + b"\0\0\0\0" + b[9:], 2_000_000)
+        def read(size): return lzma.LZMADecompressor(lzma.FORMAT_ALONE).decompress(b[:5] + size + b[9:], 2_000_000)
+        # Some builds of liblzma (Python for Windows and macOS) refuse a stream that names its size and
+        # also carries an end mark; the same stream read by its end mark is fine everywhere.
+        try: raw = read(b[5:9] + b"\0\0\0\0")
+        except lzma.LZMAError: raw = read(b"\xff" * 8)[:int.from_bytes(b[5:9], "little")]
     return json.loads(raw)
 
 

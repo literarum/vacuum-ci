@@ -198,3 +198,21 @@ def test_robot_log_and_plans_calendar(tmp_path, monkeypatch):
         await e.refresh(force=True); await e.p.bridge(); rows = robotside.logs(await e.p.clean_logs())
         assert rows == [{"at": 1766600000, "area": 41, "seconds": 2400, "type": "spotArea", "reason": "закончена"}]
     asyncio.run(go()); assert json and ControlRejected
+
+
+def test_zones_are_read_with_either_kind_of_lzma_library(monkeypatch):
+    """Python on Windows and macOS refuses «size named and end mark present»; seen in CI."""
+    import lzma
+    from vacuum import robotside
+    real = lzma.LZMADecompressor
+
+    class Strict:
+        def __init__(self, fmt): self.d = real(fmt)
+        def decompress(self, data, limit):
+            if data[5:13] != b"\xff" * 8: raise lzma.LZMAError("Corrupt input data")
+            return self.d.decompress(data, limit)
+
+    rows = [["0", "1", "10", "20", "30", "40"]]
+    assert robotside.unpack(robotside.pack(rows)) == rows
+    monkeypatch.setattr(robotside.lzma, "LZMADecompressor", Strict)
+    assert robotside.unpack(robotside.pack(rows)) == rows
