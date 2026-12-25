@@ -28,7 +28,7 @@ async function api(path,method="GET",body,signal){
  if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
  // Only reads get a client-side timeout. Mutations are never automatically retried.
  const controller=method==="GET"?new AbortController():null;
- const timer=controller?setTimeout(()=>controller.abort(),30000):null;
+ const timer=controller?setTimeout(()=>controller.abort(),path==="/api/state"?10000:30000):null;
  if(controller)options.signal=controller.signal;
  else if(signal)options.signal=signal;
  let r;try{r=await fetch(path,options)}catch{const e=Error(method==="GET"?"Нет связи с приложением или превышено время ожидания. Проверьте, запущен ли Vacuum.":"Связь прервана. Результат команды неизвестен — проверьте состояние перед повтором.");e.transport=true;throw e}finally{if(timer)clearTimeout(timer)}
@@ -296,9 +296,22 @@ let loadedVersion=null;
 function checkVersion(v){if(!v)return;if(!loadedVersion){loadedVersion=v;return}if(v!==loadedVersion&&$("update-notice").hidden){$("update-text").textContent="Vacuum обновлён до версии "+v+". Перезагрузите страницу, чтобы получить новый интерфейс.";$("update-notice").hidden=false}}
 $("update-reload").addEventListener("click",()=>location.reload());
 let manualRefreshQueued=false;
+// v0.57: what the robot does is shown at once even while the map or the journal is still loading:
+// one slow panel used to hold back every state for up to 30 seconds.
+let stateSeq=0,statePolling=false;
+function applyState(d){const recovering=current.transportError;stateSeq++;current=d;current.transportError=false;renderState();document.dispatchEvent(new Event("vacuum:state"));checkVersion(current.version);if(recovering&&current.online)notify("Связь с приложением восстановлена")}
+async function pollState(){
+ if(statePolling)return;statePolling=true;
+ try{const seq=stateSeq,d=await api("/api/state");if(seq===stateSeq)applyState(d)}
+ catch(e){current.online=false;current.transportError=!!e.transport;renderState();throw e}
+ finally{statePolling=false}
+}
 async function refresh(snapshot=null){
- if(refreshing||!authenticated)return;refreshing=true;
- try{try{const recovering=current.transportError;current=snapshot?.provider&&snapshot?.state?snapshot:await api("/api/state");current.transportError=false;renderState();document.dispatchEvent(new Event("vacuum:state"));checkVersion(current.version);if(recovering&&current.online)notify("Связь с приложением восстановлена")}catch(e){current.online=false;current.transportError=!!e.transport;renderState();throw e}if(page==="dock")await window.stationCenter?.load();if(page==="map")await loadMap();if(page==="composer")await loadWorkflowRuns();if(["overview","history","analytics"].includes(page)&&Date.now()-lastHistoryLoad>15000)await loadHistory()}catch(e){notify(e.message,true)}finally{
+ if(!authenticated)return;
+ const live=snapshot?.provider&&snapshot?.state;
+ if(refreshing){if(live)applyState(snapshot);return}
+ refreshing=true;
+ try{if(live)applyState(snapshot);else await pollState();if(page==="dock")await window.stationCenter?.load();if(page==="map")await loadMap();if(page==="composer")await loadWorkflowRuns();if(["overview","history","analytics"].includes(page)&&Date.now()-lastHistoryLoad>15000)await loadHistory()}catch(e){notify(e.message,true)}finally{
   refreshing=false;
   if(manualRefreshQueued){
    manualRefreshQueued=false;
@@ -694,7 +707,7 @@ function syncLive(){
  });
  liveStream.onerror=()=>{lastStream=0;if(!authenticated){liveStream?.close();liveStream=null}};
 }
-setInterval(()=>{syncLive();if(!document.hidden&&Date.now()-lastStream>5000)refresh()},3000);
+setInterval(()=>{syncLive();if(!document.hidden&&Date.now()-lastStream>5000){if(refreshing)pollState().catch(()=>{});else refresh()}},3000);
 document.addEventListener("visibilitychange",syncLive);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(authenticated)refresh();else if(current.transportError)bootstrap()}});
 window.addEventListener("online",()=>authenticated?refresh():bootstrap());

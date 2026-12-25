@@ -60,7 +60,12 @@ with sync_playwright() as pw:
     box = page.locator("#rect-map svg").bounding_box(); x, y, w, h = (box[k] for k in ("x", "y", "width", "height"))
     page.mouse.move(x + w * .45, y + h * .4); page.mouse.down(); page.mouse.move(x + w * .55, y + h * .6, steps=4); page.mouse.up()
     v = [int(page.input_value("#" + i)) for i in ("rect-x1", "rect-y1", "rect-x2", "rect-y2")]; assert v[2] - v[0] > 200 and v[3] - v[1] > 200, v
-    page.keyboard.press("Escape"); page.context.close()
+    page.keyboard.press("Escape")
+    # A map that never arrives must not hold back what the robot does (it froze the page for 30 seconds).
+    before = page.locator("#status").text_content(); page.route("**/api/map", lambda route: None); page.evaluate("()=>{const t=setInterval(()=>{if(refreshing)clearInterval(t);else refresh()},50)}"); page.wait_for_function("refreshing&&mapLoading")
+    assert page.evaluate("api('/api/commands','POST',{action:'start',args:{},key:'browser-v057-slow-map'}).then(r=>r.status)") in ("acknowledged", "verified")
+    page.wait_for_function("was=>refreshing&&document.querySelector('#status').textContent!==was&&['cleaning','servicing'].includes(current.state.status)", arg=before)
+    page.evaluate("api('/api/commands','POST',{action:'dock',args:{},key:'browser-v057-slow-home'})"); page.unroute("**/api/map"); page.context.close()
 
     page = browser.new_context(bypass_csp=True, viewport={"width": 360, "height": 740}).new_page()
     page.set_default_timeout(8000); page.on("pageerror", lambda e: errors.append(str(e))); page.add_init_script(INIT)

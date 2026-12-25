@@ -2927,3 +2927,4 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
  .panel .actions:has(>button.primary:first-child)>:nth-child(2):last-child{grid-column:1/-1}
 }
 dialog button[aria-label^="Закрыть"]{border-radius:50%}
+#trials .trials-verdict{height:auto;padding:12px 14px}

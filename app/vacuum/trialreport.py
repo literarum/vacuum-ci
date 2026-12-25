@@ -77,13 +77,14 @@ def commands_of(r):
 
 def findings(trials, r):
     """What the run says about the whole, not about one function. Only what the record shows."""
+    from .trials import plain
     out = []; add = lambda level, title, text, advice="": out.append({"level": level, "title": title, "text": text, "advice": advice})
     rows = trials.e.trace.rows(since=r["began"], until=r.get("finished_at") or time.time()); tests = {t["id"]: t for t in r["tests"]}
     pairs = {}
     for x in rows:
         if x["kind"] == "mismatch": pairs[(x["home_assistant"], x["robot"])] = pairs.get((x["home_assistant"], x["robot"]), 0) + 1
     if pairs:
-        add("warning", "Home Assistant показывал не то, что делал робот", "; ".join("«" + str(a) + "» вместо «" + str(b) + "» — " + str(n) + " раз" for (a, b), n in pairs.items()) + ".", "Vacuum поправил состояние по ответу самого робота. До версии 0.57 из-за этого команды отклонялись.")
+        add("warning", "Home Assistant показывал не то, что делал робот", plain("; ".join("«" + str(a) + "» вместо «" + str(b) + "» — " + str(n) + " раз" for (a, b), n in pairs.items()) + "."), "Vacuum поправил состояние по ответу самого робота. До версии 0.57 из-за этого команды отклонялись.")
     sent = [c for c in commands_of(r) if c["status"] != "asked"]; refused = [c for c in sent if c["status"] == "rejected"]; lost = [c for c in sent if c["status"] == "uncertain"]; mute = [c for c in sent if c["status"] in ("acknowledged", "verified") and isinstance(c.get("answer"), dict) and c["code"] is None]
     if refused: add("warning", "Робот отклонил команд: " + str(len(refused)), "; ".join(sorted({c["title"] + " — " + c["detail"] for c in refused}))[:900])
     if lost: add("bad", "Команды с неизвестной судьбой: " + str(len(lost)), "; ".join(sorted({c["title"] for c in lost}))[:600], "Home Assistant не ответил на них. Частая причина — слабый Wi-Fi у робота или перегрузка компьютера с Home Assistant.")
