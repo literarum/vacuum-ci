@@ -70,10 +70,11 @@ with sync_playwright() as pw:
     page.click("#rz-add"); page.wait_for_selector("#rect-dialog[open]"); box=page.locator("#rect-map svg").bounding_box()
     page.mouse.move(box["x"]+box["width"]*.3,box["y"]+box["height"]*.3); page.mouse.down(); page.mouse.move(box["x"]+box["width"]*.45,box["y"]+box["height"]*.45,steps=4); page.mouse.up()
     page.click("#rect-form button.primary"); page.wait_for_function("n=>document.querySelectorAll('#rz-list>*').length===n+1",arg=before)
-    assert page.locator("#map-view .robot-zones polygon").count()==before+1
+    assert page.locator("#map-view .robot-zones .robot-zone").count()==before+1
     page.screenshot(path=str(out/"v054-map.png"),full_page=True)
     page.locator("#rz-list button").last.click(); page.wait_for_selector("dialog[open]"); page.locator("dialog[open] button:has-text('Удалить')").click()
     page.wait_for_function("n=>document.querySelectorAll('#rz-list>*').length===n",arg=before)
+    page.wait_for_selector("#things-list button"); assert "Кровать" in page.locator("#things-list").inner_text() and page.locator("#map-view .robot-thing").count()==2
     print("robot zones: drawn by hand, read back from the robot, shown on the map, deleted",flush=True)
 
     # 5. The check-up: nothing starts until the person says they are beside the robot.
@@ -91,6 +92,9 @@ with sync_playwright() as pw:
     for n in page.evaluate("[...document.querySelectorAll('section.page')].map(s=>s.id)"):
         page.goto(base+"/#"+n); page.wait_for_timeout(350)
         assert page.evaluate(FITS), n+" is wider than the phone"
+    page.goto(base+"/#mapstudio"); page.wait_for_selector("#ms-svg .ms-shape"); page.evaluate("scrollTo(0,0)")
+    top=page.locator("#ms-svg").bounding_box()["y"]; assert top<500, f"the plan is on the first screen: {top}"
+    page.screenshot(path=str(out/"v054-phone-editor.png"))
     print("menu: five sections, every page fits a phone",flush=True)
     assert not errors,errors
     browser.close()

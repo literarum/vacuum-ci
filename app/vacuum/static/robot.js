@@ -43,11 +43,19 @@
  $("dnd-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/robot/dnd","PUT",{enable:$("dnd-on").checked,start:$("dnd-start").value,end:$("dnd-end").value});notify("Робот подтвердил: "+($("dnd-on").checked?"не беспокоить с "+$("dnd-start").value+" до "+$("dnd-end").value:"режим «Не беспокоить» выключен")+".")}catch(x){notify(x.message,true);side()}});
 
  /* ---- the map page: floors and the robot's own zones ---- */
- let zones=[],kinds={};
+ let zones=[],kinds={},things=[];
+ // Furniture and carpets from the robot's own map: the outline, and a clean around (or of) it.
+ async function robotThings(){
+  try{things=(await api("/api/robot/things")).things}catch{things=[]}
+  $("things-box").hidden=!things.length;
+  $("things-list").replaceChildren(...things.map(t=>{const x=t.points.map(p=>p[0]),y=t.points.map(p=>p[1]),m=t.carpet?0:500,rect=[Math.min(...x)-m,Math.min(...y)-m,Math.max(...x)+m,Math.max(...y)+m];
+   const name=t.carpet?"Ковёр":"Вокруг: "+t.name.toLowerCase(),b=btn(t.carpet?"Убрать ковёр":"Убрать вокруг",()=>window.clean.launch("/api/recipes/now",{recipe:{name,zones:[{name,rect}]}},name));b.disabled=!supported("spot");
+   return item(t.name,size(t),b)}));paintZones();
+ }
  async function floors(){
   try{const r=await api("/api/robot/floors");showFloors(r.floors)}catch(e){$("floors-list").replaceChildren(el("p",e.message,"muted"))}
  }
- function showFloors(rows){$("floors-list").replaceChildren(...(rows.length?rows.map(f=>{const b=f.using?el("span","Сейчас","tag"):btn("Перейти",async()=>{if(!await ask("Переключить робота на карту «"+f.name+"»? Перенесите робота на этот этаж.",{yes:"Переключить"}))return;try{showFloors((await api("/api/robot/floors","POST",{mid:f.mid})).floors);notify("Робот перешёл на карту «"+f.name+"».");selected.clear();await loadMap();robotZones()}catch(e){notify(e.message,true)}});return item(f.name,"",b)}):[el("p","Робот не назвал ни одной карты.","muted")]))}
+ function showFloors(rows){$("floors-list").replaceChildren(...(rows.length?rows.map(f=>{const b=f.using?el("span","Сейчас","tag"):btn("Перейти",async()=>{if(!await ask("Переключить робота на карту «"+f.name+"»? Перенесите робота на этот этаж.",{yes:"Переключить"}))return;try{showFloors((await api("/api/robot/floors","POST",{mid:f.mid})).floors);notify("Робот перешёл на карту «"+f.name+"».");selected.clear();await loadMap();robotZones();robotThings()}catch(e){notify(e.message,true)}});return item(f.name,"",b)}):[el("p","Робот не назвал ни одной карты.","muted")]))}
  async function robotZones(){
   $("rz-add").disabled=true;
   try{const r=await api("/api/robot/zones");zones=r.zones;kinds=r.kinds;$("rz-add").disabled=false;$("rz-note").textContent=""}catch(e){zones=[];$("rz-note").textContent=e.message}
@@ -61,7 +69,8 @@
  // The robot's own zones are drawn on its map where the drawing is in the robot's coordinates.
  function paintZones(){
   const v=document.querySelector("#map-view svg");v?.querySelector(".robot-zones")?.remove();
-  if(!v||!zones.length||!rectable())return;const k=unit(),g=svg("g",{class:"robot-zones","pointer-events":"none","aria-hidden":"true"});
+  if(!v||!(zones.length||things.length)||!rectable())return;const k=unit(),g=svg("g",{class:"robot-zones","pointer-events":"none","aria-hidden":"true"});
+  for(const t of things)g.append(svg("polygon",{points:t.points.map(p=>p.map(x=>x/k).join(",")).join(" "),class:"robot-thing"+(t.carpet?" carpet":"")}));
   for(const z of zones)g.append(svg("polygon",{points:z.points.map(p=>p.map(x=>x/k).join(",")).join(" "),class:"robot-zone "+z.kind}));
   v.append(g);
  }
@@ -119,7 +128,7 @@
  }
  $("station-stop").addEventListener("click",async()=>{const b=$("station-stop");b.disabled=true;try{await api("/api/robot/station/stop","POST",{});notify("Станция остановлена.");await refresh();await window.stationCenter?.load()}catch(e){notify(e.message,true)}finally{b.disabled=false}});
 
- function open(){if(!authenticated)return;if(page==="robot"){passport();side()}if(page==="map"){floors();robotZones()}if(page==="history")logs()}
+ function open(){if(!authenticated)return;if(page==="robot"){passport();side()}if(page==="map"){floors();robotZones();robotThings()}if(page==="history")logs()}
  window.addEventListener("hashchange",()=>setTimeout(open));
  let first=true;document.addEventListener("vacuum:state",()=>{station();if(first){first=false;open()}if(page==="robot"&&Date.now()-at>5000){at=Date.now();if(document.activeElement?.id!=="pass-beside")passport(true)}});
  window.robotSide={open,pickRect};

@@ -10,7 +10,9 @@ Evidence (not from a robot of Vacuum's own; every write is therefore proved by a
 - getMapSet_V2 {mid,type:"vw"|"mw"}: subsets = base64 LZMA of [[id,("1"),x,y,...]] (deebot-client GetMapSetV2);
 - setMapSubSet {act:"add"|"del"}: ecovacs-deebot.js AddMapVirtualBoundary / DeleteMapVirtualBoundary;
 - getBlock / setBlock {enable,start,end}: ecovacs-deebot.js;
-- stationAction {act:4,type}: captures of the ECOVACS app."""
+- stationAction {act:4,type}: captures of the ECOVACS app;
+- getFurnitureInfo_V2 {mid}: content "x,y;x,y;…;<type>" in mm, type 20 is a carpet (client.py#2088, DEEBOT T80 OMNI),
+  8 a bed (client.py#2030). No source names the other numbers, so they are shown as numbers."""
 import base64
 import json
 import lzma
@@ -55,6 +57,22 @@ def parse_zones(data, kind):
         pts = [round(float(v)) for v in row]
         if len(pts) >= 4: out.append({"id": id, "kind": kind, "points": [[pts[i], pts[i + 1]] for i in range(0, len(pts), 2)], "line": len(pts) == 4})
     return out
+
+
+THINGS = {20: "Ковёр", 8: "Кровать"}
+
+
+def parse_things(data):
+    """Furniture and carpets the robot keeps on its own map."""
+    out = []
+    for r in (data or {}).get("info") or []:
+        if not isinstance(r, dict) or type(r.get("type")) is not int: continue
+        pts = []
+        for p in str(r.get("content") or "").split(";"):
+            m = re.fullmatch(r"\s*(-?\d{1,6}(?:\.\d+)?),(-?\d{1,6}(?:\.\d+)?)\s*", p)
+            if m: pts.append([round(float(m[1])), round(float(m[2]))])
+        if 3 <= len(pts) <= 40: out.append({"id": str(r.get("fid", len(out)))[:20], "type": r["type"], "name": THINGS.get(r["type"]) or f"Предмет (тип {r['type']})", "carpet": r["type"] == 20, "points": pts})
+    return out[:200]
 
 
 class Zone(BaseModel):
@@ -130,6 +148,9 @@ class RobotSide:
             try: out += parse_zones(d or {}, kind)
             except (ValueError, TypeError, KeyError, lzma.LZMAError, EOFError): raise HTTPException(502, "Робот ответил, но формат его зон Vacuum не понял") from None
         return mid, out
+
+    async def things(self):
+        return parse_things(await self.ask("getFurnitureInfo_V2", {"mid": await self.current()}))
 
     async def add(self, z):
         self.idle(); mid, before = await self.zones(); flat = [v for p in z.points for v in p]
@@ -232,6 +253,12 @@ async def add_zone(z: Zone, req: Request):
     s = side(req)
     async with s.e.lock: made, rows = await s.add(z)
     return {"created": made, "zones": rows}
+
+
+@router.get("/things")
+async def things(req: Request):
+    s = side(req)
+    async with s.e.lock: return {"things": await s.things()}
 
 
 @router.delete("/zones/{kind}/{id}")

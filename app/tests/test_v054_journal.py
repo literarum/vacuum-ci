@@ -51,3 +51,15 @@ def test_a_one_tap_clean_names_its_rooms(tmp_path):
         assert c.get("/api/state").json()["cleaning_rooms"] is None
         r = c.post("/api/commands", headers=H, json={"action": "rooms", "args": {"rooms": [rooms[0]["id"]]}, "key": "one-tap-rooms"}); assert r.status_code == 200, r.text
         assert c.get("/api/state").json()["cleaning_rooms"] == {"rooms": [rooms[0]["name"]], "room": rooms[0]["name"]}
+
+
+def test_stop_before_the_robot_moved_does_not_wait_for_a_change(tmp_path):
+    with TestClient(create_app(Simulator(), str(tmp_path / "db"), token="", background=False)) as c:
+        r = c.post("/api/commands", headers=H, json={"action": "stop", "args": {}, "key": "stop-at-rest"}); assert r.status_code == 200, r.text
+        assert c.get("/api/state").json()["confirming_action"] is None
+        assert next(x for x in c.get("/api/history").json()["commands"] if x["key"] == "stop-at-rest")["status"] == "verified"
+        # A start whose result is unknown may still set the robot moving: then the stop is watched as before.
+        import time
+        c.app.state.engine.pending_start_until = time.monotonic() + 60
+        c.post("/api/commands", headers=H, json={"action": "stop", "args": {}, "key": "stop-unresolved"})
+        assert c.get("/api/state").json()["confirming_action"] == "stop"

@@ -364,6 +364,9 @@ class Engine:
 
     def _confirmed(self,action,before):
         current=self.state.get("status")
+        # «Стоп» for a robot that already stood (a clean cancelled before its first command): nothing will
+        # change, and standing is the result — unless a start is still unresolved and it may yet drive off.
+        if action=="stop" and before in OUTCOME_EXPECT[action] and time.monotonic()>=self.pending_start_until: return self.online and current in OUTCOME_EXPECT[action]
         return self.online and current!=before and current in OUTCOME_EXPECT[action]
 
     def interrupt_outcome(self,detail):

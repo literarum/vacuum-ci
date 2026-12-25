@@ -2783,3 +2783,14 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
 
 /* «Показать все разделы» shows all of them at once where they fit. */
 @media(min-width:1181px) and (min-height:860px){html:not(.workspace-simple) #nav .nav-sub{display:grid}html:not(.workspace-simple) #nav{gap:2px}}
+
+.robot-thing{fill:none;stroke:var(--muted);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.robot-thing.carpet{stroke-dasharray:2 3}
+#things-box{margin-top:16px}
+/* The editor on a phone: tools are one-line strips, the plan is on the first screen. */
+@media(max-width:900px){
+ .ms-canvas-panel .panel-head{margin-bottom:4px}
+ .ms-canvas-panel{display:flex;flex-direction:column}.ms-canvas-panel>*{order:2;min-width:0;max-width:100%}.ms-canvas-panel>.panel-head{order:0}.ms-canvas-panel>.ms-viewport{order:1}
+ .ms-canvas-panel>.actions:not([hidden]):not(.ms-canvas-bar),.ms-canvas-panel .ms-quick{display:flex!important;flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:none;padding-bottom:4px;margin-block:4px}
+ .ms-canvas-panel>.actions:not(.ms-canvas-bar)>*,.ms-canvas-panel .ms-quick>*{flex:0 0 auto;width:auto!important;white-space:nowrap}
+}

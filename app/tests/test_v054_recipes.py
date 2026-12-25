@@ -217,6 +217,17 @@ def test_floors_zones_silence_and_station_stop(robotside):
     assert post(c, "/api/passport/check/robot_zones", {"beside": True}) and c.app.state.engine.passport.verified("robot_zones")
 
 
+def test_furniture_and_carpets_of_the_robot(robotside):
+    things = robotside.get("/api/robot/things").json()["things"]
+    assert [(t["name"], t["carpet"]) for t in things] == [("Ковёр", True), ("Кровать", False)] and len(things[0]["points"]) == 4
+    from vacuum.robotside import parse_things
+    # The fixture of client.py#2088, then what must never break the page.
+    got = parse_things({"info": [{"content": "1000,1000;1000,2600;3400,2600;3400,1000;20", "fid": 0, "type": 20}, {"content": "1,1;2", "fid": 1, "type": 8},
+                                 {"content": "0,0;0,9;9,9;1005", "fid": 2, "type": 1005}, "junk", {"type": "20"}]})
+    assert got[0]["points"][2] == [3400, 2600] and got[1]["name"] == "Предмет (тип 1005)" and len(got) == 2
+    assert parse_things(None) == []
+
+
 def test_background_app_ticks_plans(tmp_path):
     with TestClient(create_app(Simulator(), str(tmp_path / "b.db"), token="", background=False)) as c:
         c.get("/api/state"); c.portal.call(c.app.state.engine.cycle)

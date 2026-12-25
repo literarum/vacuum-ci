@@ -62,7 +62,7 @@ class Simulator:
     async def raw(self,command,params=None):
         """The robot's firmware for raw ECOVACS commands (the simulated T30C)."""
         params=params or {}
-        if command not in self.fw_refuses and command in ("getWorkState","getCachedMapInfo","getMapSet_V2","setCachedMapInfo","setMapSubSet","setBlock","setCustomAreaMode","stationAction"):
+        if command not in self.fw_refuses and command in ("getWorkState","getCachedMapInfo","getMapSet_V2","setCachedMapInfo","setMapSubSet","setBlock","setCustomAreaMode","stationAction","getFurnitureInfo_V2"):
             data=self._robotside(command,params)
             self._log_answer(command,{"code":0,"msg":"ok",**({"data":data} if data is not None else {})}); return {"accepted":True}
         if command in self.fw_refuses or not (command in self.fw or command in ("setMopExpandState","setWashInfo","setDryingDuration","setAutoEmpty","setSwitchState","setWaterInfo","setCleanCount","getQuickCommand","clean_V2")):
@@ -93,6 +93,7 @@ class Simulator:
         if command=="getMapSet_V2":
             from .robotside import pack
             return {"mid":params["mid"],"type":params["type"],"subsets":pack([[z["id"],"1",*map(str,z["value"])] for z in self.own_zones if z["mid"]==params["mid"] and z["type"]==params["type"]])}
+        if command=="getFurnitureInfo_V2": return {"mid":params["mid"],"info":[{"fid":0,"type":20,"content":"800,800;800,2000;2800,2000;2800,800;20"},{"fid":1,"type":8,"content":"600,3400;600,5000;2200,5000;2200,3400;8"}] if params["mid"]==self.maps[0]["mid"] else []}
         if command=="setMapSubSet":
             if params["act"]=="add": self.own_zones.append({"mid":params["mid"],"type":params["type"],"id":str(max([int(z["id"]) for z in self.own_zones],default=-1)+1),"value":json.loads(params["value"])})
             else: self.own_zones=[z for z in self.own_zones if (z["type"],z["id"])!=(params["type"],params["mssid"])]
