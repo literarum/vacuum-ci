@@ -26,7 +26,8 @@ SCRIPTS={"browser_v054_check.py":("simulator",False),"browser_release_check.py":
          "browser_v049_check.py":("simulator",False),
          "browser_v050_check.py":("simulator",False),
          "browser_v052_check.py":("simulator",False),
-         "browser_v053_check.py":("simulator",False)}
+         "browser_v053_check.py":("simulator",False),
+         "browser_v056_check.py":("simulator",False)}
 
 def free_port():
     with socket.socket() as s: s.bind(("127.0.0.1",0)); return s.getsockname()[1]

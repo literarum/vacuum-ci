@@ -55,7 +55,7 @@ async def restore(req:Request):
         rt.override=(e.p.name,str(new))
         try: await rt.swap(provider)
         except Exception: raise HTTPException(500,"The copy is ready but could not be opened; restart Vacuum") from None
-        req.app.state.engine.db.event("backup",{"result":"Восстановлено из копии; планы, расписания и правила выключены — проверьте и включите нужные"})
+        req.app.state.engine.db.event("backup",{"result":"Восстановлено из копии; планы, расписания, правила и внешние адреса выключены — проверьте и включите нужные"})
         return {"ok":True,"database":Path(new).name,"previous":Path(source).name,"remembered":remembered}
     finally:
         req.app.state.restore_running=False

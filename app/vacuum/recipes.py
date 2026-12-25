@@ -315,6 +315,9 @@ async def delete(id: str, req: Request):
         from .plans import using
         names = using(e.db, id)
         if names: raise HTTPException(409, "Эту уборку запускает план: " + ", ".join(names) + ". Сначала измените или удалите его.")
+        from .hooks import using as called
+        names = called(e.db, id)
+        if names: raise HTTPException(409, "Эту уборку запускает внешний адрес: " + ", ".join(names) + ". Сначала удалите его в «Настройки» → «Подключение».")
         e.db.write("DELETE FROM recipes WHERE id=?", (id,))
     return {"ok": True}
 

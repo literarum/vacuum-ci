@@ -2807,3 +2807,22 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
  /* A narrower phone or a wider font: a second row, never a cut button. */
  .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])){flex-wrap:wrap;overflow-x:visible}
 }
+
+/* v0.56 «Дом по дням»: one hue, stronger = cleaned more recently; the words beside it say the same. */
+.days-controls{display:flex;align-items:center;gap:10px;margin:8px 0 14px}
+.days-controls[hidden]{display:none}
+.days-controls input{flex:1;min-width:0}
+.days-controls button{min-width:44px;min-height:44px;font-size:20px;line-height:1}
+.days-view{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:20px;align-items:start}
+.days-view:has(#days-map[hidden]){grid-template-columns:1fr}
+#days-map svg{display:block;width:100%;max-height:420px}
+#days-map text{fill:var(--text);pointer-events:none}
+.day-room{stroke:var(--map-room-line);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.day-now{--day:42%}.day-fresh{--day:26%}.day-week{--day:14%}.day-old{--day:5%}
+.day-now,.day-fresh,.day-week,.day-old{fill:color-mix(in srgb,var(--accent) var(--day),var(--map-room));background:color-mix(in srgb,var(--accent) var(--day),var(--map-room))}
+.day-none{fill:transparent;stroke-dasharray:5 4}
+#days-rooms{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#days-rooms li{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:center}
+.day-key{width:16px;height:16px;border-radius:5px;border:1px solid var(--map-room-line)}
+.day-key.day-none{border-style:dashed}
+@media(max-width:700px){.days-view{grid-template-columns:1fr}}

@@ -33,6 +33,7 @@ def restore_copy(source, folder, provider):
             with dst:
                 dst.execute("UPDATE schedules SET enabled=0")
                 dst.execute("DELETE FROM metadata WHERE key IN ('quiet_deferred','recipe_restore','cleaning_job','plans_seen')")
+                if "hooks" in tables: dst.execute("UPDATE hooks SET enabled=0")
                 if "plans" in tables:
                     import json
                     for id,raw in dst.execute("SELECT id,data FROM plans").fetchall():

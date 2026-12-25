@@ -67,6 +67,12 @@ class Senses:
         except ValueError: d = None
         return d if isinstance(d, dict) and isinstance(d.get("away"), bool) else None
 
+    def mark(self, away):
+        old = self.manual()
+        if old and old["away"] == away: return
+        self.e.db.write("INSERT OR REPLACE INTO metadata VALUES('presence',?)", (json.dumps({"away": away, "at": time.time()}),))
+        self.e.db.event("presence", {"result": "Все ушли" if away else "Дома кто-то есть"})
+
     def entities(self):
         s = self.settings(); return set(s.people) | set(s.rooms.values()) | self.watch
 
@@ -143,11 +149,7 @@ async def write(body: Settings, req: Request):
 async def presence(body: Presence, req: Request):
     s = senses(req)
     if body.away is None: s.e.db.write("DELETE FROM metadata WHERE key='presence'")
-    else:
-        old = s.manual()
-        if not old or old["away"] != body.away:
-            s.e.db.write("INSERT OR REPLACE INTO metadata VALUES('presence',?)", (json.dumps({"away": body.away, "at": time.time()}),))
-            s.e.db.event("presence", {"result": "Все ушли" if body.away else "Дома кто-то есть"})
+    else: s.mark(body.away)
     return public(s)
 
 

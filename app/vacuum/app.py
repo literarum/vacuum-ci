@@ -107,8 +107,8 @@ class Store:
         from .advanced_workflow import init as init_advanced
         init_advanced(self.db)
         init_station(self.db)
-        from . import plans, recipes, visits
-        plans.init(self.db); recipes.init(self.db); visits.init(self.db); self.db.commit()
+        from . import hooks, plans, recipes, timeline, visits
+        plans.init(self.db); recipes.init(self.db); visits.init(self.db); hooks.init(self.db); timeline.init(self.db); self.db.commit()
         from .consumables import init as init_consumables
         init_consumables(self.db)
         uptime_health.init(self)
@@ -247,6 +247,8 @@ class Engine:
             self.map_data=await self.p.map(); self.last_map=time.monotonic(); self.map_failed=False
             if self.map_data.get("rooms") and self.caps and "rooms" not in self.caps: self.caps=await self.p.capabilities()    # the first map brings «комнаты» at once
             if getattr(self,"alerts",None): self.alerts.map_check(self.map_data)
+            from .timeline import record
+            record(self)
             return {**self.map_data,"stale":False}
         except (ProviderError,ValueError,TypeError,KeyError,AttributeError):
             self.map_failed=True; self.last_map=time.monotonic()
@@ -622,7 +624,8 @@ def create_app(provider=None,db_path=None,token=None,background=True):
         via_lan=bool(req.scope.get("vacuum_lan"))
         if host not in allowed and not (via_lan and lan_access.host_ok(host)):
             return JSONResponse({"detail":"Host not allowed"},400)
-        if req.method not in ("GET","HEAD","OPTIONS") and req.headers.get("x-vacuum-client")!="1":
+        # /hook/<secret> (hooks.py) is called by other programs: the secret in the address is its guard.
+        if req.method not in ("GET","HEAD","OPTIONS") and req.headers.get("x-vacuum-client")!="1" and not req.url.path.startswith("/hook/"):
             return JSONResponse({"detail":"Missing request guard"},403)
         renew=None
         # Another device in the network always needs a session (password or the code shown on
@@ -966,7 +969,9 @@ def create_app(provider=None,db_path=None,token=None,background=True):
     from .senses import router as senses_router
     from .passport import router as passport_router
     from .robotside import router as robotside_router
-    for r in (recipes_router,plans_router,senses_router,passport_router,robotside_router): app.include_router(r)
+    from .hooks import router as hooks_router
+    from .timeline import router as timeline_router
+    for r in (hooks_router,timeline_router,recipes_router,plans_router,senses_router,passport_router,robotside_router): app.include_router(r)
     app.include_router(drive_router)
     app.include_router(mission_router)
     from .anywhere import router as here_router

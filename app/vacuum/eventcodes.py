@@ -21,6 +21,8 @@ PREFIXES={
     "plan":(("Отложено","waiting"),("Пропущено","skipped"),("Запущено","started"),("Напоминание","reminder"),("Уборка поставлена","paused"),
             ("Робот отправлен","docked"),("Отклонено","rejected"),("Не выполнено","rejected")),
     "presence":(("Все ушли","away"),("Дома кто-то есть","home")),
+    "hook":(("Адрес создан","created"),("Адрес удалён","deleted"),("Отправитель заблокирован","locked"),("Не выполнено","rejected"),("Робот не принял","rejected"),
+            ("Неизвестно","uncertain"),("Кто дома","rejected"),("Запущено","started"),("Команда","sent"),("Робот отправлен","sent"),("Отмечено","presence")),
     "setup":(("Подключение сохранено","connection_saved"),),
 }
 STARTED=("ok","accepted","sent","confirmed","dispatched")
