@@ -160,10 +160,10 @@ async def launch_locked(e, id, key, source="recipe", recipe=None):
         if previous[0]["workflow_id"] != wid: raise HTTPException(409, "Launch key reused")
         return e.workflows.public(previous[0])
     r = recipe or get(e, id)
-    if e.drive.active() or e.workflows.active() or e.here.active() or e.explore.active() or (e.follow.state and e.follow.state.get("run")): raise HTTPException(409, "Another task owns the robot")
+    if e.drive.active() or e.workflows.active() or e.here.active() or e.explore.active() or e.trials.owns() or (e.follow.state and e.follow.state.get("run")): raise HTTPException(409, "Another task owns the robot")
     await e.refresh(force=True); st = e.state or {}
     if not e.online: raise HTTPException(503, "Robot state unavailable; command not sent")
-    if st.get("status") not in ("idle", "docked") or st.get("station") not in (None, "idle") or e.station.active(): raise HTTPException(409, "Robot or station is not idle")
+    if st.get("status") not in ("idle", "docked") or e.station.occupied(): raise HTTPException(409, e.busy_reason())
     if (st.get("battery") or 0) < r.min_battery: raise HTTPException(409, "Battery below required minimum")
     binding = None; rooms = (e.map_data or {}).get("rooms") or []
     if r.rooms:

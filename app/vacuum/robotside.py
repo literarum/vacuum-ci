@@ -186,6 +186,12 @@ class RobotSide:
         else: p.set("robot_zones", "verified", "Зона создана, прочитана обратно и удалена")
         return p.public()
 
+    async def quiet_stop(self):
+        """Stop the drying because a clean starts now (the command lock is already held)."""
+        order = {"act": 4, "type": STATION["dry"]}
+        if self.e.p.name == "simulator": await self.e.p.raw("stationAction", order)
+        else: await self.ask("stationAction", order)
+
     async def stop_station(self):
         from .station import normalize
         now = normalize((self.e.state or {}).get("station")); what = {"washing": "wash", "drying": "dry", "spinDrying": "dry", "emptying": "empty"}.get(now)

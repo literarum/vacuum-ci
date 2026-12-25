@@ -102,12 +102,13 @@ READS = (
     ("getCfState", "Моющее средство", lambda d: {"cleaning_solution": bool(d["enable"])} if d.get("enable") in (0, 1) else {}),
     ("getWaterInfo", "Вода и оттирание", _water),
     ("getCustomAreaMode", "Темп мытья", lambda d: {"area_speed": {0: "standard", 1: "deep", 2: "quick"}[d["sweepMode"]]} if d.get("sweepMode") in (0, 1, 2) else {}),
+    ("getWorkMode", "Режим работы", lambda d: {"work_mode": {0: "both", 1: "vacuum", 2: "mop", 3: "vacuum_then_mop"}[d["mode"]]} if d.get("mode") in (0, 1, 2, 3) else {}),
     ("getCleanCount", "Проходы уборки", lambda d: {"clean_count": d["count"]} if type(d.get("count")) is int and 1 <= d["count"] <= 10 else {}),
 )
 # which getter answers for which hidden setting (its value is read there)
 READ_BY = {"water_flow": "getWaterInfo", "scrub_mode": "getWaterInfo", "mop_wash_mode": "getWashInfo", "wash_interval": "getWashInfo",
            "dry_mop": "getWashInfo", "drying_duration": "getDryingDuration", "dust_power": "getAutoEmpty", "mop_expand": "getMopExpandState",
-           "cleaning_solution": "getCfState", "clean_count": "getCleanCount", "area_speed": "getCustomAreaMode"}
+           "cleaning_solution": "getCfState", "clean_count": "getCleanCount", "area_speed": "getCustomAreaMode", "work_mode": "getWorkMode"}
 # Read-only discovery: commands captured from the ECOVACS app (DeebotUniverse/client.py#2027,
 # ecovacs-deebot.js) whose settings payloads are not documented. Vacuum only asks whether this
 # firmware knows them — nothing is changed; what they hold is shown when it is understood.
@@ -118,7 +119,7 @@ DISCOVER = (
     ("getCarpetInfo", "Режим ковров T20 (обходить / включать)"),
     ("getRecognization", "Распознавание объектов (AIVI)"),
 )
-STATUS_TEXT = {"ok": "работает", "refused": "прошивка не поддерживает", "silent": "робот не ответил"}
+STATUS_TEXT = {"ok": "работает", "refused": "прошивка не поддерживает", "empty": "у робота это не настроено", "silent": "робот не ответил"}
 
 
 def scenarios_of(data):
@@ -192,7 +193,7 @@ class Firmware:
         return (self.state["commands"].get(cid) or {}).get("status") == "refused"
 
     def record(self, cid, answer, label=None):
-        status = "silent" if not answer or answer.get("code") is None else "ok" if answer["code"] == 0 else "refused"
+        status = "silent" if not answer or answer.get("code") is None else "ok" if answer["code"] == 0 else "empty" if answer["code"] == 20005 else "refused"
         old = self.state["commands"].get(cid) or {}
         self.state["commands"][cid] = {"status": status, "code": answer.get("code") if answer else None, "at": time.time(), "label": label or old.get("label") or cid}
         self._save()
@@ -259,6 +260,22 @@ class Firmware:
         if not getattr(self.e, "ha_log", None): self.settled = True; return
         self.settled = await self._level("warning")
 
+    async def read_value(self, key):
+        """The robot's present value of one hidden setting (None: it does not say). Asked before a
+        temporary change, so that the change can be taken back (v0.57)."""
+        command = READ_BY.get(key)
+        if not command or not self.can_read() or self.refused(command): return None
+        from .providers import ProviderError
+        try: ans = await self.ask(command, {})
+        except ProviderError: return None
+        row = next(r for r in READS if r[0] == command); self.record(command, ans, row[1])
+        if not ans or ans.get("code") != 0 or not isinstance(ans.get("data"), dict): return None
+        try: values = row[2](ans["data"])
+        except (KeyError, TypeError, ValueError): return None
+        ctl = getattr(self.e.p, "controls", None)
+        if ctl is not None and hasattr(ctl, "sent"): ctl.sent.update(values)
+        return values.get(key)
+
     # ---- «Проверить робота» ----
     async def check_locked(self):
         if not self.can_read():
@@ -295,7 +312,7 @@ class Firmware:
         if not any(s["qcid"] == qcid for s in self.state["scenarios"]): raise HTTPException(404, "Такого сценария нет — нажмите «Проверить робота»")
         await e.refresh(force=True)
         st = e.state or {}
-        if st.get("status") not in ("idle", "docked") or st.get("station") not in (None, "idle"): raise HTTPException(409, "Робот или станция заняты")
+        if st.get("status") not in ("idle", "docked") or e.station.occupied(): raise HTTPException(409, "Робот или станция заняты")
         if e.follow.busy() or e.follow.state: raise HTTPException(409, "Роботом сейчас управляет другая задача (пульт, миссия, программа, уборка с места или проход после уборки)")
         if time.monotonic() < getattr(e, "pending_start_until", 0): raise HTTPException(409, "Предыдущий запуск ещё не подтверждён")
         if isinstance(st.get("battery"), (int, float)) and st["battery"] < 20: raise HTTPException(409, "Заряд ниже 20 %")

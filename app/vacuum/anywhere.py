@@ -251,6 +251,7 @@ class Here:
         if e.drive.active(): raise HTTPException(409, "Роботом управляют вручную с пульта")
         if e.workflows.active(): raise HTTPException(409, "Выполняется программа уборки")
         if e.station.active(): raise HTTPException(409, "Станция ещё выполняет операцию")
+        if getattr(e, "trials", None) and e.trials.owns(): raise HTTPException(409, "Идёт полная проверка робота — остановите её или дождитесь окончания")
         if getattr(e, "explore", None) and e.explore.active(): raise HTTPException(409, "Идёт разведка территории — остановите её или дождитесь окончания")
         from .missions import public
         for row in e.db.rows("SELECT * FROM missions WHERE status='ready'"):

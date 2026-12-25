@@ -118,6 +118,7 @@ class Remote:
         from . import quiet
         if e.drive.active(): return "роботом управляют с пульта"
         if e.here.active(): return "идёт уборка с места"
+        if e.trials.owns(): return "идёт полная проверка робота"
         if e.explore.active(): return "идёт разведка территории"
         if st.get("status") == "docked": return "робот уже на станции"
         if st.get("status") not in ("idle",): return "робот занят"

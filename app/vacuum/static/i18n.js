@@ -327,6 +327,7 @@ const I18N=(()=>{
  function eventText(kind,raw,stateLabels={}){
   const d=parse(raw);
   if(kind==="state")return (stateLabels[d.from]||d.from||"—")+" → "+(stateLabels[d.to]||d.to||"—");
+  if(kind==="connection"&&d.status==="reloading")return "Home Assistant обновляет подключение";
   if(kind==="connection")return d.status==="offline"?"Связь потеряна":"Связь восстановлена";
   if(kind==="command")return (actions[d.action]||d.action||"Команда")+" · "+label(commandStatus,d.status);
   if(kind==="station")return (actions[d.action]||d.action||"Станция")+" · "+label(commandStatus,d.status);

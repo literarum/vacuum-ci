@@ -88,8 +88,8 @@ def blockers(e,r,now=None):
     if battery is None or battery<r.min_battery: result.append("Недостаточный или неизвестный заряд")
     if r.action=="start":
         if e.caps.get("start") not in ("declared","verified","simulated"): result.append("Запуск недоступен")
-        if e.drive.active() or e.workflows.active() or (getattr(e,"explore",None) and e.explore.active()): result.append("Активно другое задание")
-        if e.state.get("station") not in (None,"idle") or e.station.active(): result.append("Станция занята или операция не разрешена")
+        if e.drive.active() or e.workflows.active() or (getattr(e,"explore",None) and e.explore.active()) or (getattr(e,"trials",None) and e.trials.active()): result.append("Активно другое задание")
+        if e.station.occupied(): result.append("Станция занята или операция не разрешена")
         if time.monotonic()<e.pending_start_until: result.append("Ожидается предыдущий запуск")
         if quiet.active(e.db,now): result.append("Тихие часы — автоматический запуск отложен до их окончания")
         unfinished=e.db.rows("SELECT spec FROM missions WHERE status='blocked' OR (status='ready' AND step>0) ORDER BY updated_at DESC LIMIT 1")

@@ -132,7 +132,7 @@ class DriveManager:
             raise HTTPException(409,"Previous start has not been reconciled")
         battery=self.e.state.get("battery")
         low=(battery or 0)<20 if self.simulated() else (battery is not None and battery<20)
-        if not self.e.online or self.e.station.active() or self.e.workflows.active() or self.e.state.get("status") not in ("idle","docked") or low or self.e.state.get("station") not in ("idle",None if self.cloud() else "idle"):
+        if not self.e.online or self.e.station.occupied() or self.e.workflows.active() or self.e.state.get("status") not in ("idle","docked") or low:
             raise HTTPException(409,"Robot must be idle, station idle, battery at least 20%, no workflow")
         self.error=None
         self.lease=secrets.token_urlsafe(24); self.deadline=self.clock()+LEASE_SECONDS; self.seq=0; self.last_pulse=-100.; self.armed_at=self.clock()

@@ -275,7 +275,7 @@ async def put_mode(body: Mode, req: Request):
         tuning.save(e.db, t)
         results = []
         await e.refresh(force=True)
-        if (e.state or {}).get("status") in ("idle", "docked") and not e.here.active() and not e.explore.active():
+        if (e.state or {}).get("status") in ("idle", "docked") and not e.here.active() and not e.explore.active() and not e.trials.active():
             results = await tuning.apply_locked(e, t, body.key)
         e.db.event("settings", {"name": "Проходимость", "result": "Режим «" + m["label"] + "»"})
     return {**e.chassis.public(), "results": results}

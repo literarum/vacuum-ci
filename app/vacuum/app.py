@@ -19,7 +19,7 @@ from .drive import DriveManager, router as drive_router
 from .controls import CATALOG, IDLE_ONLY, validate_value, ControlRejected
 from .mopcare import Rinser, router as mopcare_router
 from .commands import Command, validate
-from .station import Station, init as init_station, router as station_router, station_action
+from .station import Station, init as init_station, router as station_router, station_action, busy as station_busy, drying as station_drying, normalize as normalize_station
 from .coverage import router as coverage_router, init as init_coverage, Recorder
 from .missions import router as mission_router, init as init_missions, autopilot_locked as mission_autopilot
 from .automation import router as automation_router, init as init_automation, tick as tick_rules
@@ -112,6 +112,8 @@ class Store:
         from .consumables import init as init_consumables
         init_consumables(self.db)
         uptime_health.init(self)
+        from . import trace, trials
+        trace.init(self.db); trials.init(self.db); self.db.commit()
     def write(self,sql,args=()):
         self.db.execute(sql,args); self.db.commit()
     def rows(self,sql,args=()):
@@ -172,6 +174,8 @@ def rejection_reason(log):
 class Engine:
     def __init__(self,provider,store):
         self.p=provider; self.db=store; self.lock=asyncio.Lock()
+        from .trace import Trace
+        self.trace=Trace(store); self.p.recorder=self.trace
         # Map reads may take a network round trip; they must never delay STOP/dock,
         # so they serialize on their own lock instead of the command lock.
         self.map_lock=asyncio.Lock()
@@ -202,6 +206,8 @@ class Engine:
         from .passport import Passport
         from .robotside import RobotSide
         self.jobs=Jobs(self); self.senses=Senses(self); self.visits=Visits(self); self.plans=Plans(self); self.passport=Passport(self); self.robotside=RobotSide(self)
+        from .trials import Trials
+        self.trials=Trials(self)
         self.refresh_hint=asyncio.Event(); self.ha_stream_connected=False; self.background=False
         # v0.36: "accepted" is not "done". After a movement command Vacuum watches the robot's
         # state; ha_log (set for the built-in Home Assistant) explains a silent rejection.
@@ -224,7 +230,7 @@ class Engine:
             if state.get("status") in ("unknown","unavailable",None): raise ProviderError("Device state unavailable")
             state=self.jobs.apply(state)           # v0.54: a wash or recharge in the middle is not the end
             if hasattr(self.p,"job_open"): self.p.job_open=self.jobs.open
-            old=self.state.get("status")
+            old=self.state.get("status"); self.trace.state(self.state,state)
             if not self.online: self.db.event("connection",{"status":"online"})
             self.state=state; self.online=True; self.error=None; self.last_good=time.monotonic()
             if now-self.last_caps>60 or not self.caps:
@@ -236,7 +242,9 @@ class Engine:
             if now-self.last_save>=15 or old!=state.get("status"):
                 self.db.write("INSERT INTO telemetry(at,data) VALUES(?,?)",(stamp(),json.dumps(state))); self.last_save=now; self.db.prune()
         except (ProviderError,ValueError,TypeError,KeyError,AttributeError):
-            if self.online:
+            expected=getattr(self.p,"reload_until",0)>time.monotonic()      # Vacuum itself made Home Assistant reload the integration
+            if self.online and expected: self.db.event("connection",{"status":"reloading","result":"Home Assistant перечитывает интеграцию ECOVACS после включения датчика — это несколько секунд"})
+            elif self.online:
                 self.db.event("connection",{"status":"offline"})
                 if self.background: uptime_health.schedule_auto_check(self)
             self.online=False; self.error="Robot not connected" if self.p.name=="none" else "Provider unavailable or response invalid"
@@ -253,6 +261,19 @@ class Engine:
         except (ProviderError,ValueError,TypeError,KeyError,AttributeError):
             self.map_failed=True; self.last_map=time.monotonic()
             return {**self.map_data,"stale":True,"error":"Map unavailable"}
+    def busy_reason(self):
+        """Why a clean cannot start, in the words of what is seen (v0.57), not «робот или станция заняты»."""
+        s=self.state or {}; st=s.get("status")
+        why={"cleaning":"робот уже убирает","returning":"робот едет на станцию — нажмите «Стоп», если уборка нужна сейчас","paused":"уборка на паузе — продолжите её или нажмите «Стоп»",
+             "servicing":"робот на станции по ходу уборки — нажмите «Стоп», чтобы закончить её","moving":"роботом управляют с пульта","error":"робот сообщает о неполадке — причина в «Диагностике»"}.get(st)
+        if not why and station_busy(s): why={"washing":"станция промывает мопы","emptying":"станция опустошает контейнер","selfCleaning":"станция чистит себя"}.get(normalize_station(s.get("station")),"станция занята")
+        return "Сейчас не начать: "+(why or "робот не готов")+"."
+    async def stop_drying(self):
+        """The mops may dry for hours; a person who wants a clean now does not wait for that."""
+        self.station.interrupted()
+        try: await self.robotside.quiet_stop()
+        except (ProviderError,HTTPException,OSError,ValueError,TypeError,KeyError): pass     # the robot's answer to the start decides
+        self.db.event("station",{"action":"dry","status":"interrupted"})
     async def run(self,c):
         async with self.lock:
             return await self.run_locked(c)
@@ -274,7 +295,12 @@ class Engine:
             # v0.44: the person's stop / «на станцию» ends «Разведку»; another start waits for it.
             if c.action in ("stop","dock"): explore.overridden(c.action)
             elif c.action in ("start","rooms","spot","zone"): raise HTTPException(409,"Идёт разведка территории — остановите её или дождитесь окончания")
-        if self.station.active() and c.action not in ("stop","locate"): raise HTTPException(409,"Station operation unresolved")
+        trials=getattr(self,"trials",None)
+        if trials and trials.active() and not c.key.startswith("trial-") and not trials.lending:
+            # v0.57: the full check owns the robot; the person's stop / «на станцию» ends it.
+            if c.action in ("stop","dock"): trials.overridden(c.action)
+            elif c.action!="locate": raise HTTPException(409,"Идёт полная проверка робота — остановите её или дождитесь окончания")
+        if self.station.blocks(c): raise HTTPException(409,"Station operation unresolved")
         if self.drive.active():
             if c.action in ("stop","dock"): self.drive.release()
             else: raise HTTPException(409,"Manual control owns the robot")
@@ -298,7 +324,7 @@ class Engine:
         self.station.guard(c)
         if required_status is not None and status not in required_status: raise HTTPException(409,"Required robot state changed before dispatch")
         if c.action in ("start","rooms","spot","zone"):
-            if status not in ("idle","docked") or self.state.get("station") not in (None,"idle"): raise HTTPException(409,"Robot or station is not idle")
+            if status not in ("idle","docked") or station_busy(self.state): raise HTTPException(409,self.busy_reason())
             if time.monotonic()<self.pending_start_until: raise HTTPException(409,"Previous start has not been reconciled")
             if c.action=="rooms":
                 if self.p.name=="simulator":
@@ -311,7 +337,10 @@ class Engine:
         if c.action in ("start","rooms","spot","zone"): self.pending_start_until=time.monotonic()+120
         if c.action=="pause" and status!="cleaning": raise HTTPException(409,"Robot is not cleaning")
         if c.action=="resume" and status!="paused": raise HTTPException(409,"Robot is not paused")
-        if c.action in ("empty","wash","dry") and (status!="docked" or self.state.get("station") not in (None,"idle")): raise HTTPException(409,"Dock idle required")
+        if c.action in ("empty","wash","dry"):
+            if status!="docked": raise HTTPException(409,"Dock required")
+            if station_drying(self.state) and c.action=="dry": raise HTTPException(409,"Мопы уже сохнут.")
+            if self.state.get("station") is not None and station_busy(self.state): raise HTTPException(409,"Station busy")
         if c.action=="cancel_dock" and status!="returning": raise HTTPException(409,"Robot is not returning")
         if c.action=="extra":
             k=c.args["control"]; dock_only=k in CATALOG and CATALOG[k][3]   # DIRECT (v0.37) settings never need the dock
@@ -322,14 +351,18 @@ class Engine:
                 try: validate_value(self.p.controls.get(k),c.args.get("value"))
                 except ProviderError: raise HTTPException(422,"Invalid control value") from None
 
+        if c.action in ("start","rooms","spot","zone") and (station_drying(self.state) or (self.station.active() or {}).get("action")=="dry"): await self.stop_drying()
         if c.action in ("start","rooms","spot","zone"): self.jobs.begin()
         if c.action in ("stop","dock"): self.jobs.ending()
         operation=station_action(c)
         if operation: self.station.begin(c,operation)
         else: self.db.write("INSERT INTO commands VALUES(?,?,?,?,?,?)",(c.key,stamp(),c.action,args,"dispatching",""))
         try:
+            if self.trace: self.trace.command(c,"sent")
             await self.p.execute(c.action,c.args)
             result="acknowledged"; detail="Provider accepted; physical result not proven"
+            answer=getattr(self.p,"answer",None)
+            if answer: detail="Робот принял команду (ответ 0)" if answer.get("code") in (0,30007) else "Команда отправлена, робот на неё не ответил"
             if c.action in ("rooms","start"): self.visits.begin(c.args.get("rooms") or [],whole=c.action=="start",passes={p["id"]:p.get("passes") or 1 for p in c.args["plan"]} if c.args.get("plan") else c.args.get("count") or 1)
             elif c.action in ("stop","dock"): self.visits.stop()
         except ControlRejected as exc:
@@ -344,6 +377,7 @@ class Engine:
             self.interrupt_outcome("До подтверждения отправлена другая команда. Проверьте состояние робота.")
         if operation: self.station.result(c.key,result)
         self.db.event("command",{"action":c.action,"status":result})
+        if self.trace: self.trace.command(c,result,detail,getattr(self.p,"answer",None))
         await self.refresh(force=True)
         row=self.db.rows("SELECT * FROM commands WHERE key=?",(c.key,))[0]
         if result=="acknowledged" and c.action in OUTCOME_EXPECT:
@@ -390,6 +424,7 @@ class Engine:
         self.waiting=None
         if action in ("rooms","spot","zone") and status in ("verified","no_effect"): self.firmware.outcome(status=="verified")
         self.db.write("UPDATE commands SET status=?,detail=? WHERE key=? AND status='acknowledged'",(status,detail,key))
+        self.trace.outcome(key,action,status,detail)
         self.db.event("command",{"action":action,"status":status,**({"detail":detail} if detail else {})})
 
     async def _verify_outcome(self,key,action,before):
@@ -412,6 +447,7 @@ class Engine:
         if self.ha_log:
             try: reason=rejection_reason(await asyncio.wait_for(self.ha_log(),timeout=5))
             except (ProviderError,OSError,ValueError,TypeError): reason=None
+        if action in ("start","rooms","spot","zone") and self.state.get("status") in ("idle","docked") and getattr(self.p,"_bridge",None): self.pending_start_until=0     # the robot itself says it stands: nothing is on its way
         self._outcome(key,action,"no_effect",reason or
                       "За "+str(self.outcome_seconds)+" с робот не подтвердил действие. Проверьте его состояние и предупреждения в диагностике.")
     async def cycle(self):
@@ -426,6 +462,8 @@ class Engine:
             await self.follow.tick_locked()
             await self.firmware.settle_locked()
             self.station.reminders()
+        await self.trials.tick()
+        self.trace.flush()
         # Outside the command lock: a slow getPos round trip must never delay STOP or dock.
         await self.coverage.tick()
         try: await self.sensing.tick()
@@ -438,6 +476,9 @@ class Engine:
         except (ProviderError,ValueError,TypeError,KeyError) as exc: log.warning("plans: %s",type(exc).__name__)
         await self.run_deferred(datetime.now(timezone.utc))
         uptime_health.record(self)
+    def shielded(self,what=None):
+        """The full check (trials.py) owns the robot: nothing starts by itself meanwhile, except what it lends."""
+        return self.trials.active() and what not in self.trials.lent
     async def tick_schedules(self,now):
         # Evaluate local wall-clock time; the local date is the idempotency boundary.
         # A repeated DST hour runs once; nonexistent/missed minutes are not replayed.
@@ -455,6 +496,9 @@ class Engine:
                     continue
                 if self.workflows.active():
                     self.db.event("schedule",{"name":s["name"],"result":"Пропущено: выполняется программа уборки"})
+                    continue
+                if self.shielded("schedule:"+s["id"]):
+                    self.db.event("schedule",{"name":s["name"],"result":"Пропущено: идёт полная проверка робота"})
                     continue
                 # Same rule as automations: a half-done guided mission keeps ownership of the robot.
                 q=quiet.settings(self.db)
@@ -481,7 +525,7 @@ class Engine:
             schedule=next((s for s in self.db.schedules() if s["id"]==d.get("id") and s["enabled"]),None)
             if not schedule: return
             name=schedule["name"]; mb=schedule["min_battery"]
-            if self.drive.active() or self.workflows.active() or self.db.rows("SELECT 1 FROM missions WHERE status='blocked' OR (status='ready' AND step>0) LIMIT 1"):
+            if self.shielded() or self.drive.active() or self.workflows.active() or self.db.rows("SELECT 1 FROM missions WHERE status='blocked' OR (status='ready' AND step>0) LIMIT 1"):
                 self.db.event("schedule",{"name":name,"result":"Отложенный запуск пропущен: робот занят другим заданием"}); return
             if not (self.online and self.state.get("status") in ("idle","docked") and (self.state.get("battery") or 0)>=mb):
                 self.db.event("schedule",{"name":name,"result":"Отложенный запуск пропущен: робот занят, нет связи или недостаточный заряд"}); return
@@ -572,11 +616,12 @@ def create_app(provider=None,db_path=None,token=None,background=True):
                 try: await t
                 except asyncio.CancelledError: pass
             self.tasks=[]
+            await e.trials.close()
             pending=list(e.outcome_tasks)
             for task in pending: task.cancel()
             if pending: await asyncio.gather(*pending,return_exceptions=True)
             e.interrupt_outcome("Проверка прервана. Сверьте состояние робота.")
-            e.drive.release()
+            e.drive.release(); e.trace.flush()
             if hasattr(e.p,"close"): await e.p.close()
             e.db.db.close(); self.e=None
         async def swap(self,p):
@@ -702,7 +747,7 @@ def create_app(provider=None,db_path=None,token=None,background=True):
         return {"version":__version__,"provider":e.p.name,"local_ha":e.p.name=="home_assistant" and local_ha_in_use(),"online":fresh,"error":e.error,"state":e.state,"capabilities":e.caps,"stale":not fresh,"workflow_active":bool(active),"workflow_progress":e.workflows.public(active) if active else None,"workflow_failure":None if active else e.workflows.last_failure,"drive_active":e.drive.active(),
                 "station_pending":bool(e.station.active()),
                 "alerts":e.alerts.list(),
-                "here":e.here.summary(),"explore":e.explore.summary(),"sensing":e.sensing.summary(),"remote_offer":e.remote.public(),"guard":e.guard.public()["question"],
+                "trials":e.trials.summary(),"here":e.here.summary(),"explore":e.explore.summary(),"sensing":e.sensing.summary(),"remote_offer":e.remote.public(),"guard":e.guard.public()["question"],
                 "start_pending":wait>0,"start_wait_seconds":min(120,int(wait)+1) if wait else 0,
                 "run":run_view(e),"cleaning_rooms":plain_rooms(e),"presence":e.senses.away(),
                 "confirming_action":e.waiting[1] if e.waiting else None,
@@ -947,6 +992,8 @@ def create_app(provider=None,db_path=None,token=None,background=True):
     app.include_router(systems_router)
     from .tuning import router as tuning_router
     from .firmware import router as firmware_router
+    from .trials import router as trials_router
+    app.include_router(trials_router)
     app.include_router(firmware_router)
     from .explore import router as explore_router
     app.include_router(explore_router)

@@ -196,10 +196,10 @@ def blockers(e, p, now, manual=False):
         if status not in (("cleaning",) if p.action == "pause" else ("cleaning", "paused", "servicing")): return "робот сейчас не убирает", False
         return None
     if quiet.active(e.db, now): return "тихие часы", quiet.settings(e.db).defer
-    if e.workflows.active() or e.drive.active() or e.here.active() or e.explore.active(): return "робот занят другим заданием", True
+    if e.workflows.active() or e.drive.active() or e.here.active() or e.explore.active() or e.trials.active(): return "робот занят другим заданием", True
     if e.db.rows("SELECT 1 FROM missions WHERE status='blocked' OR (status='ready' AND step>0) LIMIT 1"): return "есть незавершённая миссия", True
     if status not in ("idle", "docked"): return "робот занят", True
-    if (e.state or {}).get("station") not in (None, "idle") or e.station.active(): return "станция занята", True
+    if e.station.occupied(): return "станция занята", True
     try: r = recipes.get(e, p.recipe)
     except HTTPException: return "уборка удалена", False
     if (e.state.get("battery") or 0) < r.min_battery: return f"заряд ниже {r.min_battery} %", True

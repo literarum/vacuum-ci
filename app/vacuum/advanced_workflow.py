@@ -127,7 +127,7 @@ async def start(id:str,b:Launch,req:Request):
         if not rows: raise HTTPException(404,"Program not found")
         spec=Program.model_validate_json(rows[0]["data"])
         await e.refresh(force=True)
-        if not e.online or e.station.active() or e.state.get("station") not in (None,"idle") or e.state.get("status") not in ("idle","docked") or (e.state.get("battery") or 0)<spec.min_battery: raise HTTPException(409,"Robot unavailable, busy or low battery")
+        if not e.online or e.station.occupied() or e.state.get("status") not in ("idle","docked") or (e.state.get("battery") or 0)<spec.min_battery: raise HTTPException(409,"Robot unavailable, busy or low battery")
         plan = compile_program(spec)
         plan["room_map"] = await e.workflows.validate_cleaning([x for x in spec.blocks if isinstance(x, Clean)])
         if any(isinstance(x,Service) for x in spec.blocks) and not all(x.action in e.caps or (x.action=="clean_base" and "extra" in e.caps) for x in spec.blocks if isinstance(x,Service)):

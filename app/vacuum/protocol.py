@@ -57,7 +57,13 @@ def order(kind, learned=None):
     return forms
 
 
-def explain(code, command="clean_V2"):
-    if code == 20003: return f"Робот отклонил команду «{command}»: его прошивка её не поддерживает (ECOVACS 20003)."
-    if code == 20011: return f"Робот отклонил команду «{command}»: прошивка не знает такой вид уборки (ECOVACS 20011)."
-    return f"Робот отклонил команду «{command}» (код ECOVACS {code})."
+# What the ECOVACS answer codes mean where it is known (deebot-client commands/json/charge.py and
+# charge_state.py; the owner's T30C record for 20005). Any other code is shown as it is.
+CODES = {20003: "его прошивка её не поддерживает", 20005: "у робота нет такой настройки или она пуста", 20011: "прошивка не знает такой вид уборки",
+         3: "робот застрял или не готов", 5: "робот занят другой командой"}
+
+
+def explain(code, command="clean_V2", msg=None):
+    known = CODES.get(code)
+    if known: return f"Робот отклонил команду «{command}»: {known} (ECOVACS {code})."
+    return f"Робот отклонил команду «{command}» (код ECOVACS {code}" + (f", «{msg}»" if msg and msg not in ("ok", "fail") else "") + ")."

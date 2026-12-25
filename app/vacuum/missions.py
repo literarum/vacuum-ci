@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .commands import Command
 from .providers import stamp
 from .workflows import WorkflowSpec
+from .station import busy as station_busy
 from . import mapstudio, autotune
 from .spatial import Align, registration
 from shapely.geometry import Polygon
@@ -433,7 +434,7 @@ async def step_locked(e,id,body,by="user"):
                     return save_progress(e,r,context,history,n,("completed" if n==len(r["stages"]) else "ready") if ok else "blocked")
             await e.refresh(force=True);ensure_online(e)
             if e.drive.active() or e.workflows.active(): raise HTTPException(409,"Робот занят другим управляющим сеансом")
-            if e.state.get("status") not in ("idle","docked") or e.state.get("station") not in (None,"idle"):
+            if e.state.get("status") not in ("idle","docked") or station_busy(e.state):
                 raise HTTPException(409,"Робот и станция должны быть свободны")
             if kind=="sequence" or st.get("action") in ("rooms","start"):
                 if (e.state.get("battery") or 0)<spec.min_battery: raise HTTPException(409,"Заряд ниже минимума миссии")
@@ -589,7 +590,7 @@ async def gapfill_auto(e,r):
     if i>=len(gaps): return await auto_step(e,r)
     if stale(r):
         return note(e,r,"Автопилот снят: миссия больше 2 часов не продвигалась, и отправлять робота без вас было бы неожиданно. Включите автопилот снова.",off=True)
-    if status not in ("idle","docked") or s.get("station") not in (None,"idle"):
+    if status not in ("idle","docked") or station_busy(s):
         return busy_wait(e,r)
     r["context"].pop("busy_since",None)
     if (s.get("battery") or 0)<max(20,r["spec"]["min_battery"]):
@@ -700,7 +701,7 @@ async def doors_auto(e,r):
         if not ctx.get("door_open") and now-w["at"]<DOOR_WAIT:
             left=max(1,round((DOOR_WAIT-(now-w["at"]))/60))
             return note(e,r,f"Откройте дверь в {w['names']}: робот поедет туда сам через {left} мин. Можно сразу — кнопкой «Дверь открыта».",event=False)
-        if status not in ("idle","docked") or s.get("station") not in (None,"idle"):
+        if status not in ("idle","docked") or station_busy(s):
             return note(e,r,"Жду, пока робот и станция освободятся.",event=False)
         await e.coverage.finish(); e.coverage.fast(mission=r["id"],purpose="door")
         try:
@@ -838,7 +839,7 @@ async def auto_one(e,r):
     if kind=="check":
         if s.get("error") and status not in ("idle","docked"):
             return note(e,r,"Автопилот остановлен: робот сообщил об ошибке ("+str(s.get("error"))+").",off=True)
-        if status not in ("idle","docked") or s.get("station") not in (None,"idle"): return busy_wait(e,r)
+        if status not in ("idle","docked") or station_busy(s): return busy_wait(e,r)
         return await auto_step(e,r)
     if kind=="scope":
         if r["spec"].get("rooms"): return await auto_step(e,r)
@@ -864,7 +865,7 @@ async def auto_one(e,r):
         if st.get("action") in ("start","rooms"):
             if stale(r):
                 return note(e,r,"Автопилот снят: миссия больше 2 часов не продвигалась, и запускать уборку без вас было бы неожиданно. Включите автопилот снова.",off=True)
-            if status not in ("idle","docked") or s.get("station") not in (None,"idle"):
+            if status not in ("idle","docked") or station_busy(s):
                 return busy_wait(e,r)
             need=r["spec"]["min_battery"]
             if (s.get("battery") or 0)<need:
@@ -916,6 +917,7 @@ async def repeat(id:str,body:Repeat,req:Request):
     if src["status"]!="completed" or src["spec"].get("gaps_from"): raise HTTPException(409,"Повторить можно только завершённую миссию")
     spec=MissionSpec(**src["spec"])
     if getattr(e,"here",None) and e.here.active(): raise HTTPException(409,"Идёт уборка с места — дождитесь её окончания или остановите её")
+    if getattr(e,"trials",None) and e.trials.owns(): raise HTTPException(409,"Идёт полная проверка робота — остановите её или дождитесь окончания")
     if getattr(e,"explore",None) and e.explore.active(): raise HTTPException(409,"Идёт разведка территории — дождитесь её окончания или остановите её")
     if body.takeover is False:
         # Check before creating: a refused repeat must not leave an orphan mission behind.
@@ -935,6 +937,7 @@ async def autopilot(id:str,body:Autopilot,req:Request):
         if body.on:
             if r["status"]!="ready": raise HTTPException(409,"Миссия изменилась или остановлена; обновите экран")
             if getattr(e,"here",None) and e.here.active(): raise HTTPException(409,"Идёт уборка с места — дождитесь её окончания или остановите её")
+            if getattr(e,"trials",None) and e.trials.owns(): raise HTTPException(409,"Идёт полная проверка робота — остановите её или дождитесь окончания")
             if getattr(e,"explore",None) and e.explore.active(): raise HTTPException(409,"Идёт разведка территории — дождитесь её окончания или остановите её")
             for other in e.db.rows("SELECT * FROM missions WHERE status='ready' AND id<>?",(id,)):
                 o=public(other)

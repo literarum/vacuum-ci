@@ -43,7 +43,7 @@ from fastapi import APIRouter, HTTPException, Request
 from .explore import CELL_MM, FLOOR, OBSTACLE, UNKNOWN, WALL, MapFormat, read_svg
 from .ha_events import DirectConnect
 from .providers import ProviderError, stamp
-from .robot_errors import RETRY, switch_on, ws_commands
+from .robot_errors import RETRY, calm, switch_on, ws_commands
 
 log = logging.getLogger("vacuum.sensing")
 router = APIRouter(prefix="/api/sensing")
@@ -302,7 +302,7 @@ class Sensing:
                     notes.append("«" + ent + "» выключен вами в Home Assistant — Vacuum его не включает"); found.pop(role, None); continue
                 if x.get("disabled_by"):
                     if key not in ENABLE: found.pop(role, None); continue
-                    if (e.state or {}).get("status") not in ("idle", "docked"):
+                    if not calm(e):
                         status = "waiting_idle"; continue
                     if not await switch_on(p, ent, connector):
                         notes.append("Home Assistant не разрешил включить «" + ent + "» (нужны права администратора)"); status = "not_allowed"; continue
@@ -314,7 +314,7 @@ class Sensing:
             # v0.47: the ECOVACS integration creates the settings Vacuum changes (passes, carpet boost,
             # edges, safety switches…) disabled; without their entity a setting «does not apply».
             # Switched on only while the robot rests; never one the person disabled.
-            if (e.state or {}).get("status") in ("idle", "docked"):
+            if calm(e):
                 on = []
                 for x in mine:
                     if x.get("platform") == "ecovacs" and x.get("translation_key") in CONTROL_KEYS and x.get("disabled_by") == "integration":
