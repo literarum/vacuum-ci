@@ -35,7 +35,7 @@ function nativeEvents(rows,provider){
  if(!rows.length)return;
  const maxId=Math.max(...rows.map(r=>r.id));
  if(lastId===null||!Number.isFinite(lastId)||lastId>maxId){storePref(key,String(maxId));return}
- const fresh=rows.filter(r=>r.id>lastId&&["state","connection","workflow","automation","schedule"].includes(r.kind));
+ const fresh=rows.filter(r=>r.id>lastId&&["state","connection","workflow","automation","schedule","plan","cleaning_job"].includes(r.kind));
  storePref(key,String(maxId));
  if(!fresh.length)return;
  // One aggregated notification, no map/credentials/room details in lock-screen preview.

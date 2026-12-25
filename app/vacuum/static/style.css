@@ -2794,3 +2794,13 @@ button.tonal{background:var(--accent-soft);color:var(--accent)}
  .ms-canvas-panel>.actions:not([hidden]):not(.ms-canvas-bar),.ms-canvas-panel .ms-quick{display:flex!important;flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:none;padding-bottom:4px;margin-block:4px}
  .ms-canvas-panel>.actions:not(.ms-canvas-bar)>*,.ms-canvas-panel .ms-quick>*{flex:0 0 auto;width:auto!important;white-space:nowrap}
 }
+/* A phone while the robot is out: «Стоп» keeps its word, its neighbours become icons, so the whole bar fits. */
+@media(max-width:720px){
+ .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])) :is([data-action=pause],[data-action=resume],[data-action=dock]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])) :is([data-action=pause],[data-action=resume],[data-action=dock]){min-width:44px;justify-content:center}
+ .quickbar:has([data-action=pause]:not([hidden])) .qb-locate{display:none}
+ .quickbar:has([data-action=resume]:not([hidden])){gap:4px;padding-inline:6px}
+ .quickbar:has([data-action=resume]:not([hidden])) .qb-group{gap:4px}
+ .quickbar:has([data-action=resume]:not([hidden])) button{padding-inline:8px}
+ .quickbar:has([data-action=resume]:not([hidden])) .qb-state{gap:5px;margin-right:0}
+}

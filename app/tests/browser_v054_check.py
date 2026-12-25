@@ -31,8 +31,13 @@ with sync_playwright() as pw:
     phone.wait_for_selector("#run-now:not([hidden])"); phone.wait_for_function("document.querySelector('#run-now').textContent.includes('Убирает')")
     assert phone.evaluate("scrollY")==0 and phone.evaluate(FITS)
     stop=phone.locator("#quickbar [data-action=stop]"); assert stop.evaluate(IN_VIEW), "«Стоп» is on the first screen"
+    assert phone.locator("#quickbar [data-action=dock]").evaluate(IN_VIEW) and phone.evaluate("(b=>b.scrollWidth<=b.clientWidth)(document.querySelector('#quickbar'))"), "the whole bar fits while cleaning"
+    assert phone.get_by_role("button",name="На станцию").count()>=1 and phone.get_by_role("button",name="Пауза").count()>=1
     phone.screenshot(path=str(out/"v054-phone-run.png"))
-    stop.tap(); phone.wait_for_function("!['cleaning','servicing'].includes(current.state.status)")
+    phone.locator("#quickbar [data-action=pause]").tap(); phone.wait_for_selector("#quickbar [data-action=resume]:not([hidden])")
+    wide=phone.evaluate("(b=>[b.scrollWidth,b.clientWidth])(document.querySelector('#quickbar'))"); phone.screenshot(path=str(out/"v054-phone-pause.png"))
+    assert wide[0]<=wide[1] and phone.locator("#quickbar .qb-locate").evaluate(IN_VIEW), f"paused: the whole bar fits, the robot can be found: {wide}"
+    stop.tap(); phone.wait_for_function("!['cleaning','servicing','paused'].includes(current.state.status)")
     print("phone: a room starts with two taps, no scrolling; «Стоп» in reach",flush=True)
 
     # 2. Order and settings of each room.
