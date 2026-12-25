@@ -87,7 +87,7 @@ with sync_playwright() as pw:
 
     ctx=browser.new_context(viewport={"width":390,"height":844},has_touch=True,is_mobile=True); ctx.add_init_script(ws("simple")); page=ctx.new_page()
     page.goto(base+"/#overview"); page.wait_for_selector("#quickbar:not([hidden])"); page.wait_for_timeout(500)
-    tops=page.evaluate("[...document.querySelectorAll('.top-actions>button')].filter(b=>b.offsetParent).map(b=>Math.round(b.getBoundingClientRect().top))")
+    tops=page.evaluate("[...document.querySelectorAll('#top-actions button, .top-actions button, header.mobile button')].filter(b=>b.offsetParent).map(b=>Math.round(b.getBoundingClientRect().top))")
     assert len(set(tops))==1, f"phone header actions fit one row: {tops}"
     page.screenshot(path=str(out/"v053-phone-overview.png"))
     print("phone header: one row",flush=True)

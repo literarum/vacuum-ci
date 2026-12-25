@@ -2,7 +2,7 @@
 (() => {
 "use strict";
 const dialog=$("palette-dialog"), query=$("palette-query"), results=$("palette-results");
-const aliases={overview:"главная dashboard статус заряд",map:"комнаты уборка карта",mapstudio:"редактировать план мебель стены препятствия 3d измерения площадь сканирование",control:"пульт джойстик ручное управление",dock:"мопы сушка промывка станция",studio:"пресеты команды",composer:"программа этапы проходы",missions:"миссии обследование генеральная",schedule:"календарь автоматизация время",analytics:"графики статистика площадь",history:"журнал события",maintenance:"расходники фильтр щетки",diagnostics:"ошибки состояние json",settings:"конфигурация резервная копия бэкап backup экспорт"};
+const aliases={recipes:"уборки рецепт сценарий комнаты порядок проходы мощность вода запустить",plans:"план расписание по времени ушли из дома присутствие неделя автоматизация датчики тихие часы",robot:"проверка возможности паспорт не беспокоить прошивка безопасность",overview:"главная dashboard статус заряд",map:"комнаты уборка карта",mapstudio:"редактировать план мебель стены препятствия 3d измерения площадь сканирование",control:"пульт джойстик ручное управление",dock:"мопы сушка промывка станция",studio:"пресеты команды",composer:"программа этапы проходы",missions:"миссии обследование генеральная",schedule:"календарь автоматизация время",analytics:"графики статистика площадь",history:"журнал события",maintenance:"расходники фильтр щетки",diagnostics:"ошибки состояние json",settings:"конфигурация резервная копия бэкап backup экспорт"};
 const entries=[...document.querySelectorAll("#nav a")].map(a=>({hash:a.hash,title:a.querySelector("span").textContent,aliases:aliases[a.hash.slice(1)]||""}));
 // Settings sections are found by name too and open on their own tab.
 [["view-group","Настройки: вид","тема темная светлая крупный текст анимации интерфейс"],["settings-connection","Настройки: подключение","робот home assistant подключить телефон устройства qr"],
@@ -24,7 +24,7 @@ function draw(){
 function mark(scroll=false){[...results.querySelectorAll("button")].forEach((b,i)=>b.classList.toggle("palette-selected",i===index));if(scroll)results.querySelector(".palette-selected")?.scrollIntoView({block:"nearest"})}
 function go(i){const e=filtered[i];if(!e)return;dialog.close();if(e.tab)window.settingsTab?.(e.tab,false);location.hash=e.hash}
 function open(){
- if($("login").open||dialog.open||document.querySelector("dialog[open]")||window.remoteControl?.isActive()||current.drive_active)return;
+ if(familyDevice()||$("login").open||dialog.open||document.querySelector("dialog[open]")||window.remoteControl?.isActive()||current.drive_active)return;
  previousFocus=document.activeElement;query.value="";index=0;draw();dialog.showModal();query.focus()
 }
 $("palette-open").addEventListener("click",open);
@@ -130,7 +130,7 @@ async function loadSessions(){
  const list=$("sessions-list");
  try{const d=await api("/api/sessions");const shown=d.password||d.network;$("sessions-box").hidden=!shown;if(!shown)return;
   list.replaceChildren(...d.sessions.map(x=>{const li=el("li"),info=el("div");
-   info.append(el("strong",x.browser+(x.current?" · этот браузер":"")),el("small",(x.address||"адрес неизвестен")+" · вход "+(x.created?new Date(x.created*1000).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—")+" · активность "+(x.seen?new Date(x.seen*1000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"—"),"muted"));
+   info.append(el("strong",x.browser+(x.current?" · этот браузер":"")+(x.role==="home"?" · только уборка":"")),el("small",(x.address||"адрес неизвестен")+" · вход "+(x.created?new Date(x.created*1000).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—")+" · активность "+(x.seen?new Date(x.seen*1000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"—"),"muted"));
    const b=el("button",x.current?"Выйти":"Завершить");b.type="button";b.setAttribute("aria-label",(x.current?"Выйти в этом браузере":"Завершить сеанс "+x.browser));
    b.addEventListener("click",async()=>{b.disabled=true;try{const r=await api("/api/sessions/revoke","POST",{id:x.id});if(r.current_ended){location.reload();return}$("sessions-status").textContent="Сеанс завершён.";await loadSessions()}catch(e){$("sessions-status").textContent=e.message;b.disabled=false}});
    li.append(info,b);return li}));

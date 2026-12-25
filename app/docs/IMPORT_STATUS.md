@@ -1,3 +1,14 @@
-# CI snapshot
+# Репозитории Vacuum
 
-This public CI copy contains a fresh source snapshot. The original project's private Git history and past CI records were deliberately omitted.
+| Репозиторий | Роль |
+|---|---|
+| [`literarum/vacuum-ci`](https://github.com/literarum/vacuum-ci) | **Основной, публичный.** Разработка, проверки GitHub, обновления программы |
+| `literarum/Vacuum` | **Legacy, приватный.** Прежняя история до 0.53. Новых версий там не будет |
+
+Публичный репозиторий начат 22.12.2026 с чистого снимка исходников. Прежняя история коммитов намеренно осталась в приватном.
+
+## Обновление программы
+
+С версии 0.55 кнопка «Обновить» берёт новые версии из `literarum/vacuum-ci`. Ключ GitHub не нужен. Если сохранён старый ключ и GitHub его отклоняет, Vacuum повторяет запрос без ключа.
+
+Версии 0.53 и раньше ищут обновления в приватном репозитории и о новом не знают. Для них один раз скачайте ZIP из `literarum/vacuum-ci` вручную.

@@ -96,7 +96,7 @@ def show(root_path,read_url,load_config,save_config,lock,runtime):
         if read_url():
             messagebox.showwarning("Vacuum","Остановите сервер перед обновлением.");return
         from release_fetch import latest,version_tuple,download_and_prepare
-        if not messagebox.askyesno("GitHub","Проверить публичный репозиторий literarum/Vacuum на наличие релиза?",parent=root):return
+        if not messagebox.askyesno("GitHub","Проверить публичный репозиторий literarum/vacuum-ci на наличие релиза?",parent=root):return
         def found(release):
             if version_tuple(release["tag"])<=version_tuple("v"+__version__):
                 messagebox.showinfo("Обновление","Более новой стабильной версии нет.",parent=root);return

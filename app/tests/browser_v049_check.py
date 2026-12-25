@@ -69,15 +69,15 @@ with sync_playwright() as pw:
     phone.add_init_script(INIT); p=phone.new_page(); p.on("pageerror",lambda e:errors.append(str(e)))
     p.on("dialog",lambda d:(alerts.append(d.message),d.dismiss()))
     p.goto(base+"/#overview"); p.wait_for_selector("#quickbar:not([hidden])"); p.wait_for_timeout(800)
-    assert p.locator("#menu-toggle").is_hidden() and p.locator("#bottom-more").is_visible()
-    tops=p.evaluate("[...document.querySelectorAll('.top-actions>button')].filter(b=>b.offsetParent).map(b=>Math.round(b.getBoundingClientRect().top))")
+    assert p.locator("#menu-toggle").is_visible() and p.locator("#bottom-more").count()==0
+    tops=p.evaluate("[...document.querySelectorAll('.top-actions button, header.mobile button')].filter(b=>b.offsetParent).map(b=>Math.round(b.getBoundingClientRect().top))")
     assert len(set(tops))==1, tops                                          # one row
     p.evaluate("window.scrollTo(0,900)"); p.wait_for_timeout(300)
     bar=p.locator("header.mobile").bounding_box(); qb=p.locator("#quickbar").bounding_box()
     assert qb["y"]>=bar["y"]+bar["height"]-1, (bar,qb)                     # below the app bar, not under it
     assert p.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")<=1
     p.screenshot(path=str(out/"v049-phone.png"))
-    p.locator("#bottom-more").click(); assert p.locator("#sidebar").evaluate("s=>s.classList.contains('open')")
+    p.locator("#menu-toggle").click(); assert p.locator("#sidebar").evaluate("s=>s.classList.contains('open')")
     print("phone: one menu button, tools in one row, quick actions below the app bar",flush=True)
 
     assert not alerts, alerts

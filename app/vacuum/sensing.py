@@ -363,7 +363,7 @@ class Sensing:
         if cleaning and self.prev_status != "cleaning":
             if mops == "off":
                 e.db.event("sensing", {"kind": "mops", "text": "Уборка началась без установленных мопов: робот будет только пылесосить. Для мытья поставьте мопы на робота."})
-        if self.prev_status in ("cleaning", "returning") and status in ("docked", "idle"):
+        if self.prev_status in ("cleaning", "returning", "servicing") and status in ("docked", "idle"):
             self.snap_due = now + SNAP_AFTER
         self.prev_status = status
         if self.snap_due and now >= self.snap_due and now - self.snap_at >= SNAP_EVERY and not self.snapping:

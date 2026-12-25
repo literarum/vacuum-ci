@@ -227,7 +227,7 @@ class Rinser:
         return dict(self.state) if self.state else None
     def observe(self,old,new):
         """Called on every robot status change."""
-        if old in ("cleaning","returning") and new=="docked":
+        if old in ("cleaning","returning","servicing") and new=="docked":
             s=settings(self.e.db)
             if s["rinse_after"] and self.e.state.get("mode")!=1 and "wash" in (self.e.caps or {}):
                 self.schedule(s["rinse_after"],reason="after_clean")
@@ -247,7 +247,7 @@ class Rinser:
         while time.monotonic()<deadline:
             await self.e.refresh(force=True)
             st=self.e.state
-            if st.get("status")=="cleaning": raise asyncio.CancelledError
+            if st.get("status") in ("cleaning","servicing"): raise asyncio.CancelledError
             if (st.get("status")=="docked" and st.get("station") in (None,"idle") and not self.e.station.active()
                     and not self.e.workflows.active() and not self.e.drive.active()): return True
             await asyncio.sleep(self.POLL)

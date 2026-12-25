@@ -32,7 +32,14 @@ def restore_copy(source, folder, provider):
             # Recovered historical automation must not start a physical robot unexpectedly.
             with dst:
                 dst.execute("UPDATE schedules SET enabled=0")
-                dst.execute("DELETE FROM metadata WHERE key='quiet_deferred'")
+                dst.execute("DELETE FROM metadata WHERE key IN ('quiet_deferred','recipe_restore','cleaning_job','plans_seen')")
+                if "hooks" in tables: dst.execute("UPDATE hooks SET enabled=0")
+                if "plans" in tables:
+                    import json
+                    for id,raw in dst.execute("SELECT id,data FROM plans").fetchall():
+                        plan=json.loads(raw);plan["enabled"]=False
+                        dst.execute("UPDATE plans SET data=? WHERE id=?",(json.dumps(plan,ensure_ascii=False),id))
+                    if "plan_runs" in tables: dst.execute("UPDATE plan_runs SET status='skipped',result='Отменено: база восстановлена из копии' WHERE status='waiting'")
                 if "local_rules" in tables:
                     import json
                     for id,raw in dst.execute("SELECT id,spec FROM local_rules").fetchall():

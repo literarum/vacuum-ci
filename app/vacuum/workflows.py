@@ -13,6 +13,7 @@ import uuid
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from .providers import ProviderError, stamp
+from .station import normalize
 
 class Step(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -56,6 +57,8 @@ class WorkflowManager:
             step = plan["steps"][row["step"]]
             result["kind"] = step.get("kind", "clean")
             result["awaiting_start"] = row["job"] == "run:0"
+        if "recipe" in plan:
+            result.update(recipe=plan["recipe"], missed=[plan["names"].get(r, r) for r in plan.get("missed") or []], notes=plan.get("notes") or [])
         result.pop("deadline", None)
         result.pop("job", None)
         return result
@@ -80,7 +83,79 @@ class WorkflowManager:
         self.db.write("DELETE FROM workflows WHERE id=?", (id,))
         return {"ok": True}
 
+    def start_plan(self, workflow_id, name, plan, key):
+        """v0.54: a ready plan (recipes.py). Called under the engine lock after every check."""
+        if self.active(): raise HTTPException(409, "Another workflow is active")
+        kept = self.pending_restore()
+        if kept: plan["memory"] = kept; self.db.write("DELETE FROM metadata WHERE key='recipe_restore'")
+        now = stamp()
+        self.db.write("""INSERT INTO workflow_runs(id,workflow_id,name,plan,status,created_at,updated_at)
+            VALUES(?,?,?,?,'queued',?,?)""", (key, workflow_id, name, json.dumps(plan), now, now))
+        self.last_failure = None
+        self.db.event("workflow", {"id": key, "status": "queued", "name": name})
+        return self.public(self.active())
+
+    # The settings a recipe changed are put back after it, also after a restart in the middle.
+    def pending_restore(self):
+        rows = self.db.rows("SELECT value FROM metadata WHERE key='recipe_restore'")
+        try: d = json.loads(rows[0]["value"]) if rows else None
+        except ValueError: d = None
+        return d if isinstance(d, dict) and d else None
+
+    async def restore_locked(self):
+        memory = self.pending_restore()
+        if not memory or self.active() or not self.e.online or self.e.state.get("status") not in ("idle", "docked", "returning") or self.e.station.active() or self.e.drive.active(): return
+        self.db.write("DELETE FROM metadata WHERE key='recipe_restore'")
+        done, skipped = await autotune.restore(self.e, memory, "wf-restore-" + uuid.uuid4().hex[:12])
+        if done or skipped: self.db.event("recipe", {"text": autotune.text(done, skipped, "Прежние настройки возвращены")})
+
+    def save_plan(self, id, plan): self.db.write("UPDATE workflow_runs SET plan=?,updated_at=? WHERE id=?", (json.dumps(plan), stamp(), id))
+
+    async def prepare(self, id, r, plan, step):
+        """A recipe's own work before one trip: rooms with people wait, settings are sent.
+        True when the trip may start now."""
+        at = r["step"]; e = self.e; names = lambda ids: ", ".join("«" + plan["names"].get(x, x) + "»" for x in ids)
+        busy = e.senses.busy(step["rooms"]) if plan.get("skip_busy") and step["rooms"] else []
+        if busy:
+            now = time.time()
+            if not step.get("again"):
+                free = [x for x in step["rooms"] if x not in busy]
+                later = {**step, "rooms": busy, "again": now}
+                if step.get("plan"): later["plan"] = [p for p in step["plan"] if p["id"] in busy]; step["plan"] = [p for p in step["plan"] if p["id"] in free]
+                last = max(i for i, s in enumerate(plan["steps"]) if s["kind"] == "clean")
+                plan["steps"].insert(last + 1, later); step["rooms"] = free
+                plan.setdefault("notes", []).append("Занято людьми, вернусь в конце: " + names(busy))
+                if not free: plan["steps"].pop(at)
+                self.save_plan(id, plan); return False
+            if "waiting" not in step: step["waiting"] = now; self.save_plan(id, plan)
+            if now - step["waiting"] < self.BUSY_WAIT:
+                self.note(id, "Жду, пока освободится " + names(busy)); return False
+            plan["missed"] = (plan.get("missed") or []) + busy
+            own = {p["id"]: {k: v for k, v in p.items() if k != "id"} for p in step.get("plan") or []}
+            plan.setdefault("missed_how", {}).update({x: own.get(x) or {**{k: v for k, v in (step.get("settings") or {}).items()}, "mode": step.get("mode")} for x in busy})
+            if step.get("plan"): step["plan"] = [p for p in step["plan"] if p["id"] not in busy]
+            free = [x for x in step["rooms"] if x not in busy]
+            plan.setdefault("notes", []).append("Не убрано, комната так и не освободилась: " + names(busy))
+            if free: step["rooms"] = free; self.save_plan(id, plan); return False
+            self.save_plan(id, plan); self.advance(id, r, plan); return False
+        want = dict(step.get("settings") or {})
+        if step.get("mode") is not None and "mode" not in e.caps: want["mode"] = step["mode"]
+        want = {k: v for k, v in want.items() if (plan.get("applied") or {}).get(k) != v}
+        if want:
+            memory = plan["memory"]; done, skipped = await autotune.apply(e, want, f"wf-{id}-{at}-set", memory, owner=id)
+            plan["applied"] = {**(plan.get("applied") or {}), **want}
+            if skipped: plan.setdefault("notes", []).append("Робот не принял: " + ", ".join(skipped))
+            self.save_plan(id, plan)
+            if not self.active(): return False
+        return True
+
     def finish(self, id, status, detail):
+        rows = self.db.rows("SELECT plan FROM workflow_runs WHERE id=?", (id,))
+        plan = json.loads(rows[0]["plan"]) if rows else {}
+        if plan.get("memory"): self.db.write("INSERT OR REPLACE INTO metadata VALUES('recipe_restore',?)", (json.dumps(plan["memory"]),))
+        if status == "completed" and plan.get("missed"):
+            detail = "Закончено, но не убрано: " + ", ".join(plan["names"].get(x, x) for x in plan["missed"])
+        elif status == "completed" and "recipe" in plan: detail = "Уборка закончена"
         self.db.write("UPDATE workflow_runs SET status=?,detail=?,updated_at=? WHERE id=?", (status, detail, stamp(), id))
         self.last_failure = {"id": id, "detail": detail} if status == "failed" else None
         self.db.event("workflow", {"id": id, "status": status, "detail": detail})
@@ -152,6 +227,7 @@ class WorkflowManager:
     RUN_LIMIT = 4 * 3600       # one step longer than 4 hours: something is wrong
     CHARGE_LIMIT = 6 * 3600    # waiting for the charge between steps
     OFFLINE_LIMIT = 600        # a lost connection is waited out for 10 minutes
+    BUSY_WAIT = 1200           # a room with people is waited for 20 minutes at the end
 
 
     def tracked(self):
@@ -161,6 +237,11 @@ class WorkflowManager:
     def note(self, id, text):
         """A progress line for the person, without changing the run."""
         self.db.write("UPDATE workflow_runs SET detail=?,updated_at=? WHERE id=? AND COALESCE(detail,'')<>?", (text, stamp(), id, text))
+
+    def station_note(self, id, r, plan):
+        """After a finished cleaning a refused wash or drying is said, not turned into a failed cleaning."""
+        name = {"empty": "опустошение контейнера", "wash": "промывка мопов", "dry": "сушка мопов"}[plan["steps"][r["step"]]["action"]]
+        plan.setdefault("notes", []).append("Станция не подтвердила: " + name); self.save_plan(id, plan); self.advance(id, r, plan)
 
     def advance(self, id, r, plan):
         next_step = r["step"] + 1
@@ -172,12 +253,14 @@ class WorkflowManager:
 
     async def tick_locked(self):
         """Called under the engine lock, after a fresh state read."""
+        await self.restore_locked()
         r = self.active()
         if not r:
             self.offline_since = None
             return
         id = r["id"]
         plan = json.loads(r["plan"])
+        recipe = "recipe" in plan
         state = self.e.state
         if not self.e.online:
             since = getattr(self, "offline_since", None) or time.monotonic()
@@ -198,10 +281,12 @@ class WorkflowManager:
                 return
             if plan["steps"][r["step"]].get("kind")=="station":
                 rows=self.db.rows("SELECT status FROM station_operations WHERE key=?",(r["job"],))
-                if not rows or rows[0]["status"] in ("uncertain","rejected","reviewed"):
+                if recipe and (not rows or rows[0]["status"]!="ended") and (not rows or rows[0]["status"] in ("uncertain","rejected","reviewed")):
+                    self.station_note(id,r,plan)
+                elif not rows or rows[0]["status"] in ("uncertain","rejected","reviewed"):
                     self.finish(id,"failed","Station operation not confirmed; inspect before retry")
                 elif rows[0]["status"]=="ended":
-                    if state.get("status")!="docked" or state.get("station")!="idle":
+                    if (state.get("status")!="docked" or state.get("station")!="idle") and not recipe:
                         self.finish(id,"failed","Station or robot state changed");return
                     next_step=r["step"]+1
                     self.db.write("UPDATE workflow_runs SET step=?,status='queued',job=NULL,deadline=NULL,updated_at=? WHERE id=?",(next_step,stamp(),id))
@@ -211,11 +296,17 @@ class WorkflowManager:
                 # Followed by the robot's state: started (seen running) → free again.
                 status = state.get("status")
                 if r["job"] == "run:0":
-                    if status == "cleaning":
+                    if status in ("cleaning", "servicing"):
                         self.db.write("UPDATE workflow_runs SET job='run:1',deadline=?,detail=?,updated_at=? WHERE id=?",
                                       (time.monotonic() + self.RUN_LIMIT, "Шаг " + str(r["step"] + 1) + " из " + str(len(plan["steps"])) + ": робот убирает", stamp(), id))
                     return
+                job = state.get("cleaning_job") or {}
+                if job.get("phase") == "recharging":       # a recharge in the middle is not the step's own time
+                    self.db.write("UPDATE workflow_runs SET deadline=? WHERE id=?", (time.monotonic() + self.RUN_LIMIT, id))
                 if status in ("idle", "docked"):
+                    if not job.get("open") and job.get("reason") in ("manually_stopped", "stopped"):
+                        self.finish(id, "cancelled", "Уборку остановили на роботе или в ECOVACS HOME; следующие шаги отменены")
+                        return
                     if state.get("completion") not in (None, "", "workComplete"):
                         # Came back early (usually to recharge); ECOVACS continues by itself.
                         self.note(id, "Робот вернулся раньше времени (" + str(state.get("completion")) + ") — жду, обычно он продолжает сам")
@@ -231,13 +322,25 @@ class WorkflowManager:
             if state.get("status") not in ("cleaning", "paused") or state.get("completion"):
                 self.finish(id, "failed", "Step stopped or incomplete; no more steps")
             return
+        if recipe and plan["steps"][r["step"]]["kind"] == "station" and state.get("status") == "docked":
+            # The station of an OMNI washes and dries by itself after a cleaning: that is the wish, done.
+            now = normalize(state.get("station")); action = plan["steps"][r["step"]]["action"]
+            if (action, now) in (("wash", "washing"), ("wash", "drying"), ("wash", "spinDrying"), ("dry", "drying"), ("dry", "spinDrying"), ("empty", "emptying")):
+                self.advance(id, r, plan); return
+        step = plan["steps"][r["step"]]
+        if recipe and step["kind"] == "clean" and r["step"] and normalize(state.get("station")) in ("drying", "spinDrying") and not step.get("dry_stop"):
+            # Between two trips the station starts drying the mops for hours; the next trip needs them now.
+            step["dry_stop"] = True; self.save_plan(id, plan)
+            try: await self.e.robotside.stop_station()
+            except HTTPException: pass
+            state = self.e.state
         if state.get("status") not in ("idle", "docked") or state.get("station") not in (None, "idle"):
-            if self.tracked():
+            if self.tracked() or recipe:
                 self.note(id, "Жду, пока робот и станция освободятся")
             else:
                 self.finish(id, "failed", "Robot busy or battery below minimum")
             return
-        if (state.get("battery") or 0) < plan["min_battery"]:
+        if (state.get("battery") or 0) < plan["min_battery"] and not (recipe and plan["steps"][r["step"]]["kind"] == "station"):
             # v0.48: the robot charges on the station; the program goes on once it is charged enough.
             since = getattr(self, "charge_since", {}).get(id)
             if since is None:
@@ -256,8 +359,10 @@ class WorkflowManager:
             try:
                 result=await self.e.run_locked(self.command(action="extra" if action=="clean_base" else action,args={"control":"clean_base"} if action=="clean_base" else {},key=key),owner=id)
             except HTTPException as exc:
+                if recipe: self.station_note(id,r,plan);return
                 self.finish(id,"failed",str(exc.detail));return
             if result["status"]!="acknowledged":
+                if recipe: self.station_note(id,r,plan);return
                 self.finish(id,"failed","Station command not accepted");return
             self.db.write("UPDATE workflow_runs SET status='waiting',job=?,deadline=?,updated_at=? WHERE id=?",(key,time.monotonic()+600,stamp(),id))
             return
@@ -282,10 +387,15 @@ class WorkflowManager:
             self.db.event("workflow",{"id":id,"status":"advanced","kind":kind,"step":target})
             if target==len(plan["steps"]): self.finish(id,"completed","Program instructions complete; skipped steps were not executed")
             return
-        action = "rooms" if step["rooms"] else "start"
-        args = {"mode": step["mode"]}
+        if recipe and not await self.prepare(id, r, plan, step): return
+        action = "zone" if step.get("zone") else "rooms" if step["rooms"] else "start"
+        args = {"mode": step["mode"]} if step.get("mode") is not None and action != "zone" else {}
+        count = (step.get("settings") or {}).get("passes")
+        if action == "zone": args = {"rect": step["zone"], "count": count or 1}
+        elif action == "rooms" and count: args["count"] = count
+        if step.get("plan"): args["plan"] = step["plan"]
         options = state.get("mode_options")
-        if options is not None and step["mode"] not in options:
+        if options is not None and step.get("mode") is not None and step["mode"] not in options:
             self.finish(id, "failed", "Режим уборки больше недоступен. Проверьте программу.")
             return
         if step["rooms"]:
@@ -300,7 +410,8 @@ class WorkflowManager:
             args["rooms"] = step["rooms"]
             if self.tracked():
                 args["revision"] = rooms.get("revision")
-        if "mode" not in self.e.caps:
+        if recipe and "mode" not in self.e.caps: args.pop("mode", None)
+        elif "mode" not in self.e.caps:
             # v0.48: a robot without a work-mode argument gets the mode as a setting first (the same
             # path missions use); a robot that has no such setting cleans in its current mode.
             args.pop("mode")
@@ -316,7 +427,7 @@ class WorkflowManager:
             if result["status"] not in ("acknowledged", "verified"):
                 self.finish(id, "failed", "Робот не принял команду; проверьте его перед повтором")
                 return
-            seen = self.e.online and self.e.state.get("status") == "cleaning"
+            seen = self.e.online and self.e.state.get("status") in ("cleaning", "servicing")
             self.db.write("""UPDATE workflow_runs SET status='waiting',job=?,deadline=?,detail=?,updated_at=? WHERE id=?""",
                 ("run:1" if seen else "run:0", time.monotonic() + (self.RUN_LIMIT if seen else self.START_GRACE),
                  "Шаг " + str(r["step"] + 1) + " из " + str(len(plan["steps"])) + (": робот убирает" if seen else ": жду начала уборки"), stamp(), id))

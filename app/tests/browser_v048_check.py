@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     print("Overview: no pause/stop/dock of its own",flush=True)
 
     # 2. dock page: the quick actions do not repeat the station buttons
-    assert {"empty","wash","dry"}<=set(visible(page,"#quickbar [data-action]"))
+    assert not {"empty","wash","dry"}&set(visible(page,"#quickbar [data-action]"))   # v0.54: they live on «Станция» alone
     page.goto(base+"/#dock"); page.wait_for_timeout(600)
     qb=visible(page,"#quickbar [data-action]"); dock=visible(page,"#dock [data-action]")
     assert not {"empty","wash","dry"}&set(qb), qb

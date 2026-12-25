@@ -1,0 +1,10 @@
+{
+  "domain": "vacuum_bridge",
+  "name": "Vacuum bridge",
+  "codeowners": [],
+  "documentation": "https://github.com/literarum/vacuum-ci",
+  "iot_class": "cloud_push",
+  "integration_type": "service",
+  "requirements": [],
+  "version": "1.0.0"
+}

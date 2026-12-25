@@ -156,12 +156,12 @@ class Follow:
     def observe(self, old, new):
         """Robot status change: a clean that ends ordinarily queues the follow-ups."""
         e = self.e
-        if new == "cleaning" and old != "cleaning":
+        if new in ("cleaning", "servicing") and old not in ("cleaning", "servicing"):
             if self.state and not self.state.get("run_key_mine"):
                 self.stop("Робот начал другую уборку — доуборка отменена.")
             self.watching = not self.busy() and not (self.state and self.state.get("run_key_mine"))
             return
-        if old in ("cleaning", "returning") and new in ("docked", "idle") and self.watching and not self.state:
+        if old in ("cleaning", "returning", "servicing") and new in ("docked", "idle") and self.watching and not self.state:
             self.watching = False
             if (e.state or {}).get("completion") not in (None, "workComplete"): return
             t = load(e.db); steps = []
@@ -200,7 +200,7 @@ class Follow:
             await self.restore(); return self.stop("Роботом занялись другой задачей — доуборка отменена.")
         run = s.get("run")
         if run:
-            if status == "cleaning": run["seen"] = run.get("seen") or now; return
+            if status in ("cleaning", "servicing"): run["seen"] = run.get("seen") or now; return
             if not run.get("seen"):
                 if now - run["at"] > self.GRACE:
                     await self.restore(); return self.stop("Робот не начал доуборку за 3 минуты — отменено.")

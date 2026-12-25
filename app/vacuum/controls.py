@@ -113,8 +113,12 @@ DIRECT = {
                    lambda v: ("setWaterInfo", {"customAmount": int(v)})),
     "scrub_mode": ("Интенсивность мытья пола", "select", {"options":["standard","deep"],"value":None,"hint":"Глубокое — сильнее прижим и медленнее проход"},
                    lambda v: ("setWaterInfo", {"sweepType": {"standard":1,"deep":2}[v]})),
-    "mop_wash_mode": ("Промывка мопов на станции", "select", {"options":["eco","standard","deep"],"value":None,"hint":"Глубокая — дольше и больше воды"},
-                      lambda v: ("setWashInfo", {"mode": {"eco":0,"standard":1,"deep":2}[v]})),
+    "mop_wash_mode": ("Промывка мопов на станции", "select", {"options":["eco","standard","deep","max"],"value":None,"hint":"Глубокая — дольше и больше воды. Четвёртый уровень есть не у всех станций"},
+                      lambda v: ("setWashInfo", {"mode": {"eco":0,"standard":1,"deep":2,"max":3}[v]})),
+    # v0.54: names and values seen in captures of the ECOVACS app (client.py#2027); not confirmed on a T30C.
+    # The robot's answer decides: a refused setting is marked «не поддерживается» and not sent again.
+    "area_speed": ("Темп мытья", "select", {"options":["quick","standard","deep"],"value":None,"hint":"Быстрый — для лёгкой уборки, глубокий — медленнее и тщательнее"},
+                   lambda v: ("setCustomAreaMode", {"sweepMode": {"standard":0,"deep":1,"quick":2}[v]})),
     "wash_interval": ("Дополнительная промывка во время уборки", "select", {"options":["by_room",*WASH_MINUTES],"value":None,"hint":"Как часто робот возвращается промыть мопы: после каждой комнаты или каждые 1–60 минут"},
                       lambda v: ("setWashInfo", {"wiseMode":1} if v=="by_room" else {"wiseMode":0,"interval":int(v)})),
     # v0.47: passes per cleaning — deebot-client's SetCleanCount (in the T30 profiles ulzked/qdajz8).
@@ -142,7 +146,7 @@ DIRECT = {
     "cleaning_solution": ("Моющее средство автоматически", "switch", {"value":None,"hint":"Станция сама добавляет средство в воду (если в станции есть отсек)"},
                           lambda v: ("setCfState", {"enable": int(bool(v))})),
 }
-OPTION_LABELS = {"standard":"Стандартная","deep":"Глубокая","eco":"Экономная","by_room":"После каждой комнаты",
+OPTION_LABELS = {"quick":"Быстрый","max":"Максимальная","standard":"Стандартная","deep":"Глубокая","eco":"Экономная","by_room":"После каждой комнаты",
                  "120":"2 часа","180":"3 часа","240":"4 часа","quiet":"Тихая","sensitive":"Чувствительное",
                  **{m:"Каждые "+m+" мин" for m in WASH_MINUTES}}
 
@@ -225,6 +229,7 @@ class HAControls:
         elif kind=="select": action="select_option"; payload["option"]=value
         else: action="set_value"; payload["value"]=value
         await self.provider._call("POST",f"/api/services/{kind}/{action}",json=payload)
+        if key=="clean_count": self.sent[key]=value
 
 SIM_DIRECT=tuple(k for k in DIRECT if k not in CATALOG)
 

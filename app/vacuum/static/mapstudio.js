@@ -6,7 +6,7 @@ const node=(t,a={},v)=>{const n=document.createElementNS(S,t);for(const [k,x] of
 const text=(t,v)=>{const n=document.createElement(t);n.textContent=v;return n};
 const copy=x=>JSON.parse(JSON.stringify(x)), uid=()=>globalThis.crypto?.randomUUID?.()||"f-"+Date.now()+"-"+Math.random().toString(36).slice(2);
 const blank=()=>({name:"Мой дом",floor:"1",meters_per_unit:null,features:[],source_revision:null,source_frame:null,reference_id:null});
-const types={room:"Комната",furniture:"Мебель",obstacle:"Препятствие",no_go:"Запретная зона",wall:"Стена",door:"Дверь",annotation:"Разметка",threshold:"Порог"};
+const types={room:"Комната",furniture:"Мебель",obstacle:"Препятствие",no_go:"Не посылать сюда из Vacuum",wall:"Стена",door:"Дверь",annotation:"Разметка",threshold:"Порог"};
 const referenceCache=new Map();
 let plan=blank(), id=null, rev=null, base="", undo=[], redo=[], selected=new Set(), tool="select", points=[], measure=[], view=[0,0,400,300], refInfo=null, busy=false, opened=false, plans=[], drag=null, versions=[], metricTicket=0, overlay=null;
 const root=$("ms-svg");

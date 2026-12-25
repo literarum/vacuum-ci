@@ -87,7 +87,7 @@ def _water(d):
 
 def _wash(d):
     out = {}
-    if d.get("mode") in (0, 1, 2): out["mop_wash_mode"] = {0: "eco", 1: "standard", 2: "deep"}[d["mode"]]
+    if d.get("mode") in (0, 1, 2, 3): out["mop_wash_mode"] = {0: "eco", 1: "standard", 2: "deep", 3: "max"}[d["mode"]]
     if d.get("wiseMode") == 1: out["wash_interval"] = "by_room"
     elif type(d.get("interval")) is int and 1 <= d["interval"] <= 60: out["wash_interval"] = str(d["interval"])
     if d.get("dryMop") in (0, 1): out["dry_mop"] = bool(d["dryMop"])
@@ -101,12 +101,13 @@ READS = (
     ("getAutoEmpty", "Автоочистка", lambda d: {"dust_power": {0: "quiet", 1: "standard"}[d["intensity"]]} if d.get("intensity") in (0, 1) else {}),
     ("getCfState", "Моющее средство", lambda d: {"cleaning_solution": bool(d["enable"])} if d.get("enable") in (0, 1) else {}),
     ("getWaterInfo", "Вода и оттирание", _water),
+    ("getCustomAreaMode", "Темп мытья", lambda d: {"area_speed": {0: "standard", 1: "deep", 2: "quick"}[d["sweepMode"]]} if d.get("sweepMode") in (0, 1, 2) else {}),
     ("getCleanCount", "Проходы уборки", lambda d: {"clean_count": d["count"]} if type(d.get("count")) is int and 1 <= d["count"] <= 10 else {}),
 )
 # which getter answers for which hidden setting (its value is read there)
 READ_BY = {"water_flow": "getWaterInfo", "scrub_mode": "getWaterInfo", "mop_wash_mode": "getWashInfo", "wash_interval": "getWashInfo",
            "dry_mop": "getWashInfo", "drying_duration": "getDryingDuration", "dust_power": "getAutoEmpty", "mop_expand": "getMopExpandState",
-           "cleaning_solution": "getCfState", "clean_count": "getCleanCount"}
+           "cleaning_solution": "getCfState", "clean_count": "getCleanCount", "area_speed": "getCustomAreaMode"}
 # Read-only discovery: commands captured from the ECOVACS app (DeebotUniverse/client.py#2027,
 # ecovacs-deebot.js) whose settings payloads are not documented. Vacuum only asks whether this
 # firmware knows them — nothing is changed; what they hold is shown when it is understood.
@@ -116,7 +117,6 @@ DISCOVER = (
     ("getChargeTime", "Зарядка в выбранные часы"),
     ("getCarpetInfo", "Режим ковров T20 (обходить / включать)"),
     ("getRecognization", "Распознавание объектов (AIVI)"),
-    ("getCustomAreaMode", "Режим мытья зон"),
 )
 STATUS_TEXT = {"ok": "работает", "refused": "прошивка не поддерживает", "silent": "робот не ответил"}
 
@@ -141,7 +141,7 @@ class Firmware:
     WAIT = 6.0
 
     def __init__(self, e):
-        self.e = e; self.note = None; self.busy = False; self.depth = 0; self.settled = False
+        self.last_form = None; self.e = e; self.note = None; self.busy = False; self.depth = 0; self.level_lock = asyncio.Lock(); self.settled = False
         self.state = self._load()
 
     # ---- memory ----
@@ -153,13 +153,39 @@ class Firmware:
         return {"commands": data.get("commands") if isinstance(data.get("commands"), dict) else {},
                 "values": data.get("values") if isinstance(data.get("values"), dict) else {},
                 "scenarios": data.get("scenarios") if isinstance(data.get("scenarios"), list) else [],
+                "dialects": data.get("dialects") if isinstance(data.get("dialects"), dict) else {},
                 "checked_at": data.get("checked_at")}
 
     def _save(self):
         self.e.db.write("INSERT OR REPLACE INTO metadata VALUES('firmware',?)", (json.dumps(self.state, ensure_ascii=False),))
 
+    # ---- which form of a cleaning command this robot accepts (protocol.py, v0.54) ----
+    def dialect(self, kind): return (self.state["dialects"].get(kind) or {}).get("form")
+
+    def learn(self, kind, form, ok):
+        d = self.state["dialects"]; cur = d.get(kind) or {}
+        if ok:
+            if cur.get("form") == form and cur.get("ok"): return
+            d[kind] = {"form": form, "ok": True, "at": time.time(), "refused": [f for f in cur.get("refused", []) if f != form]}
+        else:
+            refused = sorted(set(cur.get("refused", [])) | {form})
+            d[kind] = {**cur, "refused": refused, "at": time.time()}
+            if cur.get("form") == form: d[kind].update(form=None, ok=False)
+        self._save()
+
+    def outcome(self, happened):
+        """The robot's behaviour after a form whose answer could not be read. Nothing is sent again
+        by itself: only the next start of this kind begins with another form."""
+        if not self.last_form: return
+        from .protocol import FORMS
+        kind, form = self.last_form; self.last_form = None
+        if happened: return self.learn(kind, form, True)
+        others = [f for f in FORMS[kind] if f != form]
+        if others: self.state["dialects"][kind] = {"form": others[0], "ok": False, "at": time.time(), "refused": [], "guess": True}; self._save()
+
     # ---- the channel ----
     def can_read(self):
+        if getattr(self.e.p, "_bridge", None): return True
         return bool(getattr(self.e, "ha_log", None)) and hasattr(self.e.p, "set_log_level") and hasattr(self.e.p, "raw")
 
     def refused(self, cid):
@@ -172,6 +198,8 @@ class Firmware:
         self._save()
         if status == "refused":
             self.e.db.event("firmware", {"text": (label or cid) + ": прошивка не поддерживает (код " + str(answer.get("code")) + ")."})
+
+    def bridged(self): return bool(getattr(self.e.p, "_bridge", None))
 
     async def _level(self, level):
         try:
@@ -187,6 +215,7 @@ class Firmware:
     async def exchange(self, command, params, wait=None):
         """Send one command (logger already at DEBUG) and return the robot's answer or None. Lines
         are counted, not just compared: the same answer twice (same value, same second) is new."""
+        if self.bridged(): return await self.e.p.ask(command, params)
         before = Counter(l for l in (await self._tail()).splitlines() if command in l)
         await self.e.p.raw(command, params)
         end = time.monotonic() + (self.WAIT if wait is None else wait)
@@ -202,13 +231,17 @@ class Firmware:
     @contextlib.asynccontextmanager
     async def session(self):
         """DEBUG on once for a batch of exchanges (a whole «Тонкая настройка» apply), then off."""
-        on = True
-        if self.depth == 0 and self.can_read(): on = await self._level("debug")
-        self.depth += 1
+        if self.bridged(): yield True; return
+        # Two exchanges at once: the one that ends must not switch the log off under the one that
+        # has just switched it on, so counting and switching are one step.
+        async with self.level_lock:
+            on = await self._level("debug") if self.depth == 0 and self.can_read() else True
+            self.depth += 1
         try: yield on
         finally:
-            self.depth -= 1
-            if self.depth == 0 and self.can_read() and on: await self._level("warning")
+            async with self.level_lock:
+                self.depth -= 1
+                if self.depth == 0 and self.can_read() and on: await self._level("warning")
 
     async def ask(self, command, params):
         """One exchange; the logger is switched on just for it unless a session already did."""
@@ -223,6 +256,7 @@ class Firmware:
         """Once after start: DEBUG left on by an exchange cut short (Vacuum stopped in the middle)
         is switched back, so Home Assistant's log never keeps growing because of Vacuum."""
         if self.settled or self.depth or not self.can_read(): return
+        if not getattr(self.e, "ha_log", None): self.settled = True; return
         self.settled = await self._level("warning")
 
     # ---- «Проверить робота» ----

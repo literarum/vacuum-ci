@@ -21,20 +21,13 @@ with sync_playwright() as pw:
     page.add_init_script("localStorage.setItem('vacuum-onboarding',JSON.stringify({wizard:true,dismissed:true,setup:true}))")
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.goto(base); page.wait_for_timeout(800); page.evaluate(CLOSE)
-    b=page.locator("#side-quit")
-    assert b.is_visible() and "Завершить работу и выйти" in b.inner_text()
-    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    assert b.evaluate("e=>e.scrollWidth<=e.clientWidth"), "the whole label fits in the sidebar"
-    # The narrow rail keeps the button as an icon with its name for screen readers.
-    page.set_viewport_size({"width":1100,"height":800}); page.wait_for_timeout(200)
-    box=b.bounding_box(); assert b.is_visible() and box["width"]<=56, box
-    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    page.set_viewport_size({"width":1440,"height":900})
-    # Settings has the same button.
+    # v0.54: a rare action is not next to the pages; it lives in «Настройки» → «Обновление».
+    assert page.locator("#side-quit").count()==0
+    # The one button.
     page.goto(base+"#settings"); page.wait_for_timeout(500); page.evaluate("window.settingsTab('settings-update')")
     assert page.locator("#vacuum-quit").inner_text()=="Завершить и выйти"
     # Cancel changes nothing.
-    page.click("#side-quit"); page.wait_for_selector("#quit-dialog[open]")
+    page.click("#vacuum-quit"); page.wait_for_selector("#quit-dialog[open]")
     page.screenshot(path=str(out/"quit-1-confirm.png"))
     page.click("#quit-cancel"); page.wait_for_timeout(200)
     assert not page.locator("#quit-dialog").evaluate("d=>d.open") and alive()

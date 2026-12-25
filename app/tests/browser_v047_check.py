@@ -26,14 +26,14 @@ with sync_playwright() as pw:
     page.goto(base+"/#overview"); page.wait_for_selector("#quickbar:not([hidden])")
     page.wait_for_function("document.querySelector('#qb-text').textContent.includes('%')",timeout=15000)
     acts=visible_qb(page)
-    assert {"empty","wash","dry","locate"}<=set(acts) and "pause" not in acts and "stop" not in acts, acts
+    assert "locate" in acts and not {"empty","wash","dry"}&set(acts) and "pause" not in acts and "stop" not in acts, acts
     page.locator("#ov-clean").click()
     page.wait_for_function("[...document.querySelectorAll('#quickbar [data-action=pause]')].some(b=>!b.hidden&&b.offsetParent)",timeout=15000)
     acts=visible_qb(page); assert {"pause","stop","dock"}<=set(acts) and "empty" not in acts, acts
     page.locator("#quickbar").screenshot(path=str(out/"v047-quickbar.png"))
     page.locator("#quickbar [data-action=dock]").click()
     page.wait_for_function("[...document.querySelectorAll('#quickbar [data-action=cancel_dock]')].some(b=>!b.hidden&&b.offsetParent)",timeout=15000)
-    print("quick actions follow the state: station when docked, pause/stop/dock when cleaning, cancel when returning",flush=True)
+    print("quick actions follow the state: only «locate» when docked, pause/stop/dock when cleaning, cancel when returning",flush=True)
     page.locator("#quickbar [data-action=cancel_dock]").click(); page.wait_for_timeout(500)
 
     # 2. Pult tabs and pad

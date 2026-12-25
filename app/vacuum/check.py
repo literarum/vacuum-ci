@@ -13,7 +13,7 @@ from .providers import ProviderError
 router=APIRouter(prefix="/api/system")
 LIMIT=15
 STATION={"idle":"свободна","washing":"промывка мопов","drying":"сушка мопов","emptying":"опустошение","charging":"зарядка","busy":"занята"}
-STATUS={"docked":"на станции","idle":"ожидает","cleaning":"уборка","paused":"пауза","returning":"возвращается на станцию","charging":"заряжается","error":"ошибка","mapping":"построение карты"}
+STATUS={"docked":"на станции","idle":"ожидает","cleaning":"уборка","paused":"пауза","returning":"возвращается на станцию","servicing":"на станции посреди уборки","charging":"заряжается","error":"ошибка","mapping":"построение карты"}
 FAIL_ERRORS=(ProviderError,ValueError,TypeError,KeyError,AttributeError,httpx.HTTPError,asyncio.TimeoutError)
 
 def layer(id,title,status,detail,advice=None,ms=None,reason=None):

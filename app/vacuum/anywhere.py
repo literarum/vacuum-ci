@@ -420,7 +420,7 @@ class Here:
             return await self.retry(s, status, now)
         if not run: return await self.next_phase(s, now) if s["phase"] == "scan" else await self.next_pass(s, now)
         fresh = code if code and code != run.get("code0") else ""     # an old error left over from before the start does not count
-        if status == "cleaning" and not run["seen"]: run["seen"] = now
+        if status in ("cleaning", "servicing") and not run["seen"]: run["seen"] = now
         if not run["seen"]:
             if status == "returning" and fresh not in LOST and (st.get("completion") == "workComplete" or fresh in NO_DOCK):
                 return await self.run_ended(s, now, returning=True)     # a short run (a small square) ended between two reads

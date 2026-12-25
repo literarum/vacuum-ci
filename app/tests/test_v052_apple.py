@@ -78,12 +78,13 @@ def test_current_tab_returns_to_top():
     assert 'prefers-reduced-motion: reduce' in js
 
 
-def test_sidebar_keeps_quit_in_view_and_phone_more_is_a_list():
+def test_sidebar_scrolls_and_phone_menu_is_a_list():
     assert "#sidebar>nav{flex:1 1 auto;min-height:0;overflow-y:auto" in CSS
     assert "#sidebar>nav.more-below" in CSS and 'classList.toggle("more-below"' in JS["experience.js"]
     assert "#sidebar.open{position:fixed;inset:0;width:auto" in CSS
     assert "#sidebar.open .nav-group{grid-template-columns:1fr" in CSS
-    assert 'id="side-quit"' in HTML  # the button asked for in v0.34.1 stays, now always visible
+    # v0.54: closing the program is a rare action — it lives in «Настройки», not next to the pages
+    assert 'id="side-quit"' not in HTML and 'id="vacuum-quit"' in HTML
 
 
 def test_chart_states_its_message():

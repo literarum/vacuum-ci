@@ -115,13 +115,15 @@
     const n=el("div",undefined,"setting-row");n.append(el("span",d.label,"setting-name"));
     if(!d.kind){n.append(el("span","Недоступно","muted"));return n}
     let input;
-    if(d.kind==="select"||d.kind==="switch"){
-     input=el("select");for(const v of d.kind==="switch"?["true","false"]:d.options){const o=el("option",d.kind==="switch"?(v==="true"?"Включено":"Выключено"):d.key==="wash_interval"&&/^\d+$/.test(v)?"Каждые "+v+" мин":I18N.option(v));o.value=v;input.append(o)}input.value=String(d.value);
+    if(d.kind==="switch"){input=el("input");input.type="checkbox";input.className="switch";input.setAttribute("role","switch");input.checked=!!d.value;if(d.value==null)input.indeterminate=true}
+    else if(d.key==="wash_interval"&&d.kind==="select"){input=el("select");if(d.value==null){const o=el("option","Робот не сообщает");o.value="";o.disabled=true;input.append(o)}washOptions(input,d.options);input.value=d.value??""}
+    else if(d.kind==="select"){
+     input=el("select");for(const v of d.options){const o=el("option",I18N.option(v));o.value=v;input.append(o)}input.value=String(d.value);
     }else if(d.kind==="number"){input=el("input");input.type="number";input.min=d.min;input.max=d.max;input.step=d.step;input.required=true;input.value=d.value}
     if(input){input.setAttribute("aria-label",d.label);n.append(input)}
     // v0.49: a value takes effect as soon as it is picked or typed (Enter / leaving the field), like
     // the robot settings; only an action («Запустить») is a button.
-    const go=async()=>{if(input&&(!input.reportValidity()||String(input.value)===String(d.value)))return;await send("extra",{control:d.key,value:!input?null:d.kind==="number"?Number(input.value):d.kind==="switch"?input.value==="true":input.value});await settings()};
+    const go=async()=>{if(input&&input.type!=="checkbox"&&(!input.reportValidity()||String(input.value)===String(d.value)))return;await send("extra",{control:d.key,value:!input?null:d.kind==="number"?Number(input.value):d.kind==="switch"?input.checked:input.value});await settings()};
     const target=input||button("Запустить",go);
     target.dataset.stationSetting=d.key;target.dataset.dock=String(d.dock_only);
     if(input)input.addEventListener("change",go);else n.append(target);
@@ -150,5 +152,5 @@
    $("station-stats").replaceChildren(...(r.actions.length?r.actions.map(a=>{const tr=el("tr");const name=td(actions[a.action]||a.action);if(a.repeated_uncertain)name.append(el("small"," · проверьте станцию","station-issue"));tr.append(name,td(String(a.total)),td(String(a.ended)),td(String(a.uncertain+a.rejected)),td(a.median_seconds==null?"—":formatDuration(a.median_seconds)),td(date(a.last)));return tr}):[(()=>{const tr=el("tr"),c=el("td","Операций станции ещё не было.","muted");c.colSpan=6;tr.append(c);return tr})()]));
   }catch(e){$("station-stats").replaceChildren()}
  }
- window.stationCenter={update,load,hasOperation:()=>!!data?.active,open:async()=>{if(!authenticated)return;await Promise.all([load(),settings(),diagnostics(),stats()])}};
+ window.stationCenter={update,load,hasOperation:()=>!!data?.active,active:()=>data?.active,open:async()=>{if(!authenticated)return;await Promise.all([load(),settings(),diagnostics(),stats()])}};
 })();

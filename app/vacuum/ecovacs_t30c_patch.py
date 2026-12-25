@@ -25,13 +25,19 @@ spans, settings) and switches only the parts above. The original profile is kept
 answer is "applied"; on any problem the original file is put back. Idempotent: a patched file
 carries MARK; a profile that already uses clean_V2 upstream is left alone."""
 import importlib, importlib.util, json, os, sys
+# v0.54: deebot-client 18.9 gave the DEEBOT T30C Gen2 (r0321c, viq3mw) its own V2 profile, but rooms
+# still go out as «spotArea», which that robot refuses with 20011 «unknown type»
+# (home-assistant/core#165933, client.py#2008). Such a profile is kept whole and only the room
+# command is replaced. Whether a patch is needed is judged by the command the profile really sends,
+# not by the words in its file.
 
 MARK = "VACUUM-T30C"
-CLASSES = ("x9ugz3", "qdajz8", "r0321c")
+EDITION = "edition 2"       # v0.54: all consumables of the T30C; an older patch is renewed
+CLASSES = ("x9ugz3", "qdajz8", "r0321c", "viq3mw")
 T20_HEAD = '"""Deebot T20 Omni Capabilities."""'
 T20_CLEAN = "action=CapabilityCleanAction(command=Clean, area=CleanArea)"
 
-OVERRIDE = '''"""DEEBOT T30 family ({cls}) - VACUUM-T30C.
+OVERRIDE = '''"""DEEBOT T30 family ({cls}) - VACUUM-T30C edition 2.
 
 Firmware 1.43 answers clean / getMapSet / getCleanInfo with 20003 "rcp not support". This
 profile is the original one (vacuum_t20_{cls}.py) with the V2 commands the ECOVACS app uses:
@@ -92,9 +98,53 @@ def get_device_info():
             set=CapabilityExecute(GetMapSetV2),
             info=CapabilityExecute(GetMapInfoV2),
         )
+    if getattr(t30c, "life_span", None) is not None:
+        # The T20 profile names three parts; the T30C one also has the bag, mops, strainer...
+        # A part this robot does not count is simply missing in its answer.
+        changes["life_span"] = t30c.life_span
     if getattr(t30c, "station", None) is not None and hasattr(caps, "station"):
         changes["station"] = t30c.station
     return replace(base, capabilities=replace(caps, **changes))
+'''
+
+
+ROOMS_OVERRIDE = '''"""DEEBOT T30C Gen2 ({cls}) - VACUUM-T30C edition 2.
+
+The original profile (vacuum_t20_{cls}.py) with rooms sent as freeClean "1,<room>;1,<room>":
+this robot answers spotArea with 20011 "unknown type". Written by Vacuum.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from deebot_client.commands.json.clean import CleanAreaV2, CleanV2
+from deebot_client.hardware.vacuum_t20_{cls} import get_device_info as _base_info
+from deebot_client.models import CleanAction, CleanMode
+
+
+class CleanRoomsV2(CleanAreaV2):
+    """Rooms the way the ECOVACS app sends them: freeClean "1,<room>;1,<room>"."""
+
+    def __init__(
+        self, mode: CleanMode, area: list[int | float], cleanings: int = 1
+    ) -> None:
+        if mode != CleanMode.SPOT_AREA:
+            super().__init__(mode, area, cleanings)
+            return
+        self._additional_content = {{
+            "type": CleanMode.FREE_CLEAN.value,
+            "value": ";".join(f"1,{{int(room)}}" for room in area),
+        }}
+        CleanV2.__init__(self, CleanAction.START)
+
+
+def get_device_info():
+    """The Gen2 profile with the room command it understands (VACUUM-T30C)."""
+    base = _base_info()
+    caps = base.capabilities
+    clean = replace(caps.clean, action=replace(caps.clean.action, area=CleanRoomsV2))
+    return replace(base, capabilities=replace(caps, clean=clean))
 '''
 
 
@@ -105,8 +155,20 @@ def hardware_dir():
     return os.path.join(list(spec.submodule_search_locations)[0], "hardware")
 
 
+def sends_spot_area(cls):
+    """Does this profile still send rooms as «spotArea»? False when it cannot be asked."""
+    try:
+        from deebot_client.models import CleanMode
+        module = importlib.import_module("deebot_client.hardware." + cls)
+        command = module.get_device_info().capabilities.clean.action.area(CleanMode.SPOT_AREA, [1, 3], 1)
+        return command.NAME == "clean_V2" and command._args["content"]["type"] == "spotArea"
+    except Exception:
+        return False
+
+
 def plan(hw):
-    """Per class: 'patched', 'upstream', 'absent', 'unsupported' or 'ok' (to patch)."""
+    """Per class: 'patched', 'upstream', 'absent', 'unsupported', 'ok' (to patch) 'rooms'
+    (a V2 profile whose room command has to be replaced) or 'old' (patched by an older Vacuum)."""
     out = {}
     if not os.path.exists(os.path.join(hw, "ulzked.py")):
         return {cls: "unsupported" for cls in CLASSES}
@@ -118,9 +180,10 @@ def plan(hw):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         if MARK in text:
-            out[cls] = "patched"
+            old = EDITION not in text and os.path.exists(os.path.join(hw, "vacuum_t20_" + cls + ".py"))
+            out[cls] = "old" if old else "patched"
         elif "CleanV2" in text or "GetMapSetV2" in text:
-            out[cls] = "upstream"
+            out[cls] = "rooms" if sends_spot_area(cls) else "upstream"
         elif text.startswith(T20_HEAD) and text.count(T20_CLEAN) == 1:
             out[cls] = "ok"
         else:
@@ -145,16 +208,19 @@ def check(cls):
         assert caps.map.set.execute("1", "ar").NAME == "getMapSet_V2"
 
 
-def apply(hw, cls):
+def apply(hw, cls, source=OVERRIDE):
     path = os.path.join(hw, cls + ".py")
     keep = os.path.join(hw, "vacuum_t20_" + cls + ".py")
     with open(path, encoding="utf-8") as f:
         original = f.read()
+    if MARK in original:            # renewing an older patch: the untouched profile is next to it
+        with open(keep, encoding="utf-8") as f:
+            original = f.read()
     with open(keep + ".vacuum-tmp", "w", encoding="utf-8") as f:
         f.write(original)
     os.replace(keep + ".vacuum-tmp", keep)
     with open(path + ".vacuum-tmp", "w", encoding="utf-8") as f:
-        f.write(OVERRIDE.format(cls=cls))
+        f.write(source.format(cls=cls))
     os.replace(path + ".vacuum-tmp", path)
     try:
         check(cls)
@@ -176,10 +242,10 @@ def main(argv):
             versions = {"deebot_client": version("deebot-client")}
         except Exception:
             pass
-        todo = [c for c, s in classes.items() if s == "ok"]
+        todo = [c for c, s in classes.items() if s in ("ok", "rooms", "old")]
         if todo and "--check" not in argv:
             for cls in todo:
-                apply(hw, cls)
+                apply(hw, cls, ROOMS_OVERRIDE if classes[cls] == "rooms" else OVERRIDE)
                 classes[cls] = "applied"
         states = set(classes.values())
         if "applied" in states:

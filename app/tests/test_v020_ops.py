@@ -110,11 +110,13 @@ def test_tour_covers_connection_check_quiet_hours_and_setup():
 
 def test_short_menu_hides_power_tools_but_keeps_everyday_sections():
     html=(STATIC/"index.html").read_text(); ws=(STATIC/"workspace.js").read_text()
-    for h in ("missions","composer","studio","automation","mapstudio","analytics"):
+    for h in ("missions","composer","studio","automation","schedule","mapstudio","analytics"):
         assert f'<a href="#{h}" data-advanced>' in html, h
-    for h in ("overview","map","control","dock","schedule","history","maintenance","diagnostics","settings"):
+    for h in ("overview","recipes","dock","history","settings"):
         assert f'<a href="#{h}"><svg' in html, h
-    assert 'id="nav-more"' in html and 'data-bottom="schedule"' in html and 'data-bottom="missions"' not in html
+    for h in ("map","control","plans","maintenance","robot","diagnostics"):
+        assert f'<a href="#{h}">' in html, h
+    assert 'id="nav-more"' in html and 'data-bottom="clean"' in html and 'data-bottom="missions"' not in html
     assert 'stored("vacuum-workspace")===null?{mode:"simple"}' in ws      # only first visits start short
     assert "Сохранить выключенным" not in html and "актуальных ID" not in html and "не LLM" not in html
 

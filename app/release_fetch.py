@@ -5,7 +5,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
-REPO="literarum/Vacuum"
+REPO="literarum/vacuum-ci"
 API=f"https://api.github.com/repos/{REPO}/releases/latest"
 MAX=128*1024**2
 HOSTS={"api.github.com","github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"}

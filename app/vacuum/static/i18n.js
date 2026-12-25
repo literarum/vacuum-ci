@@ -10,7 +10,7 @@ const I18N=(()=>{
  const water={0:"Без воды",1:"Низкая",2:"Средняя",3:"Высокая",4:"Максимальная"};
  const modes={0:"Пылесос + мытьё",1:"Пылесос",2:"Мытьё",3:"Сначала пылесос"};
  const options={low:"Низкая",medium:"Средняя",high:"Высокая",ultra:"Максимальная",vacuum:"Пылесос",mop:"Мытьё",both:"Пылесос + мытьё",vacuum_then_mop:"Сначала пылесос, затем мытьё",standard:"Стандартный",energy_efficient:"Энергосбережение",smart:"Умный",auto:"Автоматически",quiet:"Тихая",strong:"Сильная",max:"Максимальная"};
- const events={state:"Состояние робота",connection:"Связь",command:"Команда",schedule:"Расписание",automation:"Автоматизация",station:"Операция станции",station_maintenance:"Уход за станцией",workflow:"Программа уборки",mission:"Миссия",map:"Карта",backup:"Резервная копия",settings:"Настройки",setup:"Подключение",login:"Вход",mopcare:"Уход за мопами",here:"Уборка с места",alert:"Оповещение",watchdog:"Наблюдение за роботом",remote:"Пульт и карта",guard:"Переговоры",tuning:"Тонкая настройка",firmware:"Прошивка робота",explore:"Разведка территории",sensing:"Датчики и лидар",chassis:"Колёса, щётка, мопы"};
+ const events={plan:"План",cleaning_job:"Уборка закончена",presence:"Кто дома",hook:"Запуск извне",passport:"Проверка робота",robotside:"Настройка робота",state:"Состояние робота",connection:"Связь",command:"Команда",schedule:"Расписание",automation:"Автоматизация",station:"Операция станции",station_maintenance:"Уход за станцией",workflow:"Программа уборки",mission:"Миссия",map:"Карта",backup:"Резервная копия",settings:"Настройки",setup:"Подключение",login:"Вход",mopcare:"Уход за мопами",here:"Уборка с места",alert:"Оповещение",watchdog:"Наблюдение за роботом",remote:"Пульт и карта",guard:"Переговоры",tuning:"Тонкая настройка",firmware:"Прошивка робота",explore:"Разведка территории",sensing:"Датчики и лидар",chassis:"Колёса, щётка, мопы"};
  const messages={
   "Invalid token":"Неверный локальный пароль. Проверьте его и попробуйте снова.",
   "Retry in a second":"Подождите секунду и попробуйте снова.",
@@ -299,6 +299,22 @@ const I18N=(()=>{
   "Rule changed; reopen before editing":"Правило изменилось; откройте его заново перед редактированием",
   "Version not found":"Версия не найдена",
   "Robot must be idle or docked to change cleaning settings":"Настройки мытья меняются, когда робот на станции или ожидает",
+  "A line has two points, an area four":"У линии две точки, у зоны четыре",
+  "A no-mop zone is an area":"Зона без мытья — это прямоугольник, а не линия",
+  "Choose the whole home, or rooms and zones":"Выберите весь дом либо комнаты и зоны",
+  "Days required":"Укажите число дней",
+  "Duplicate rooms":"Комната выбрана дважды",
+  "Duplicate station actions":"Действие станции выбрано дважды",
+  "Invalid entity":"Неверный датчик Home Assistant",
+  "Invalid pass count":"Неверное число проходов",
+  "Invalid room settings":"Неверные настройки комнаты",
+  "Invalid zone":"Неверная зона",
+  "Plan must match the rooms":"Настройки не соответствуют комнатам",
+  "Plan limit reached":"Достигнут предел: 100 планов",
+  "Recipe limit reached":"Достигнут предел: 100 уборок",
+  "Recipe not found":"Уборка не найдена",
+  "Sensor required":"Выберите датчик",
+  "Time required":"Укажите время",
   "Mop washing is not available in this connection":"Промывка мопов недоступна в этом подключении"
  };
  const statusWords=Object.fromEntries(Object.entries(commandStatus));

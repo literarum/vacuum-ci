@@ -106,11 +106,12 @@ def test_map_capture_and_registration_preserve_base(tmp_path):
 def test_uncalibrated_registration_refuses(tmp_path):
     with TestClient(create_app(Simulator(),str(tmp_path/"db"),token="",background=False)) as c:
         base=c.post("/api/map-studio/capture",headers=H,json={"name":"Base"}).json()
+        base=c.put("/api/map-studio/plans/"+base["id"],headers=H,json={"revision":1,"plan":{**base["plan"],"meters_per_unit":None}}).json()
         m=create(c,strategy="none",merge=True,dock=False)
         m=step(c,m).json()
-        m=step(c,m,plan_id=base["id"],plan_revision=1).json()
+        m=step(c,m,plan_id=base["id"],plan_revision=base["revision"]).json()
         m=step(c,m).json()
-        assert step(c,m).status_code in (409,422)
+        r=step(c,m); assert r.status_code in (409,422) and "Calibrate" in r.text
         assert c.get(URL+"/"+m["id"]).json()["step"]==m["step"]
 
 def test_command_error_blocks_and_cancel(tmp_path):

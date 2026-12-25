@@ -5,7 +5,7 @@
  const b=$("ov-repeat");if(!b)return;
  let last=null,asked=0;
  async function load(){
-  if(Date.now()-asked<30000)return;asked=Date.now();
+  if(familyDevice()||Date.now()-asked<30000)return;asked=Date.now();
   try{last=await api("/api/missions/last-good")}catch{last=null}
   update();
  }

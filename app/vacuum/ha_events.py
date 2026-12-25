@@ -22,7 +22,7 @@ def relevant(message,entities):
     entity=data.get("entity_id")
     return entity if isinstance(entity,str) and entity in entities else None
 
-async def listen_once(url,token,entities,on_event,on_status=lambda _:None,connector=DirectConnect,ssl_context=None):
+async def listen_once(url,token,entities,on_event,on_status=lambda _:None,connector=DirectConnect,ssl_context=None,on_message=None):
     # Suppress frame-level debug logs (auth payload includes token).
     logger=logging.getLogger("vacuum.ha_events.wire")
     logger.setLevel(logging.WARNING)
@@ -39,23 +39,34 @@ async def listen_once(url,token,entities,on_event,on_status=lambda _:None,connec
         msg=await receive()
         if not isinstance(msg,dict) or msg.get("id")!=1 or msg.get("type")!="result" or msg.get("success") is not True:
             raise ValueError("HA subscription rejected")
+        if on_message:      # v0.54: what the robot says by itself, through Vacuum's bridge
+            await ws.send(json.dumps({"id":2,"type":"subscribe_events","event_type":"vacuum_bridge_message"}))
         on_status(True)
         async for raw in ws:
-            entity=relevant(json.loads(raw),entities)
+            msg=json.loads(raw)
+            if on_message and isinstance(msg,dict) and msg.get("id")==2:
+                event=msg.get("event") if msg.get("type")=="event" else None
+                data=event.get("data") if isinstance(event,dict) else None
+                if isinstance(data,dict) and isinstance(data.get("command"),str): on_message(data["command"],data.get("data"))
+                continue
+            entity=relevant(msg,entities)
             if entity:on_event(entity)
 
 async def monitor(engine):
     p=engine.p
-    entities={v for v in (p.entity,p.battery_entity,p.station_entity,p.geometry_entity,p.map_entity) if v}
     delay=2
     while True:
         try:
+            entities={v for v in (p.entity,p.battery_entity,p.station_entity,p.geometry_entity,p.map_entity,getattr(p,"job_entity",None)) if v}
             url=websocket_url(p.http.base_url)
             token=p.http.headers["Authorization"].removeprefix("Bearer ")
             def event(entity):
                 if entity in (p.geometry_entity,p.map_entity):engine.last_map=float("-inf")
                 engine.refresh_hint.set()
-            await listen_once(url,token,entities,event,lambda status:setattr(engine,"ha_stream_connected",status),ssl_context=getattr(p,"ssl_context",None))
+            def message(command,data):
+                p.push(command,data)
+                if command in ("onWorkState","reportStats","onEvt","onError"): engine.refresh_hint.set()
+            await listen_once(url,token,entities,event,lambda status:setattr(engine,"ha_stream_connected",status),ssl_context=getattr(p,"ssl_context",None),on_message=message if await p.bridge() else None)
         except asyncio.CancelledError:raise
         except Exception as exc:
             # Only the exception type is logged: messages and frames may contain secrets or other HA entities.

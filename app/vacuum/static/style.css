@@ -2621,3 +2621,213 @@ button.primary:disabled,.panel button.primary:disabled,button.danger:disabled,.p
 #program-now p{margin:6px 0;line-height:1.4}
 #program-now progress{display:block;width:100%;height:8px}
 #program-cancel{min-height:44px;white-space:normal}
+
+/* ===== v0.54: five sections, one place for every fact, the room table, plans, the robot's passport ===== */
+#nav .nav-group{gap:2px}
+#nav .nav-group>a{font-size:14.5px;font-weight:560}
+#nav .nav-sub{display:none;gap:1px;padding:0 0 6px 34px}
+#nav .nav-group.open .nav-sub{display:grid}
+#nav .nav-sub a{min-height:30px;font-size:13px;color:var(--muted)}
+#nav .nav-sub a .nav-icon{display:none}
+#nav .nav-sub a[aria-current=page]{color:var(--text)}
+#nav .nav-group.open>a:not([aria-current=page]){color:var(--text)}
+.section-tabs,.phone-only{display:none}
+.stat[data-in-bar]{display:none!important}
+.status-strip:not(:has(>.stat:not([data-in-bar]):not([hidden]))){display:none}
+#overview .status-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+.notice-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:0 0 16px;padding:12px 16px;border-radius:var(--r-lg);background:var(--accent-soft)}
+.notice-box[hidden]{display:none}.notice-box p{margin:0;max-width:62ch}
+#plans>.panel+.panel,#plans>.panel+details,#robot>.layout+.layout,#history>.panel+.panel{margin-top:16px}
+/* room table */
+.home-setup{margin:12px 0 0}
+.home-setup>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;cursor:pointer}
+.home-setup>summary>span{font-weight:600}.home-setup>summary small{color:var(--muted)}
+.room-table{display:grid;gap:10px;margin:10px 0;container-type:inline-size}
+.rt-all{display:grid;gap:8px;padding:12px;border-radius:var(--r);background:var(--surface2)}
+.rt-how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rt-how label{display:grid;gap:3px;min-width:0;font-size:12px;color:var(--muted);margin:0}
+.rt-how select{width:100%;min-width:0;color:var(--text)}
+.rt-list{list-style:none;display:grid;gap:0;margin:0;padding:0}
+.rt-row{display:grid;grid-template-columns:28px 24px minmax(130px,1fr) minmax(0,2.4fr) auto;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);background:var(--surface)}
+.rt-row .rt-how label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rt-row.dragging{opacity:.75;box-shadow:0 6px 18px rgb(0 0 0/.18);border-radius:var(--r);position:relative;z-index:2}
+.panel button.rt-grip,dialog button.rt-grip{cursor:grab;touch-action:none;background:none;padding:0;min-width:28px;color:var(--faint);justify-content:center}
+.rt-num,.map-order circle{font-variant-numeric:tabular-nums}
+.rt-num{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent-fill);color:#fff;font-size:12.5px;font-weight:650}
+.rt-name{display:grid;min-width:0}.rt-name strong{overflow-wrap:anywhere}.rt-name small{color:var(--muted)}
+.rt-more{display:none}
+.rt-tools{display:flex;gap:4px}
+.rt-then{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+@container (max-width:760px){
+ .rt-how{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rt-row{grid-template-columns:28px 24px minmax(0,1fr) auto}
+ .rt-row .rt-how{display:none;grid-column:1/-1}.rt-row.open .rt-how{display:grid}
+ .rt-row .rt-how label>span{position:static;width:auto;height:auto;clip-path:none}
+ .panel button.rt-more,dialog button.rt-more{display:inline-flex;grid-column:3/-1;grid-row:2;justify-self:start;white-space:normal;text-align:left;height:auto}
+ .rt-row .rt-how{grid-row:3}
+}
+.map-order circle{fill:var(--accent-fill);stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.map-view .map-order text{fill:#fff!important;stroke:none!important;font-weight:700}
+/* the running clean */
+.run-now{margin:0 0 14px;padding:14px 16px;border-radius:var(--r-lg);background:var(--accent-soft)}
+.run-now[hidden]{display:none}
+.run-now.stopped{background:var(--danger-soft)}
+.run-title{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.run-now p{margin:4px 0 0}.run-sub{color:var(--muted)}
+.run-steps{list-style:none;margin:10px 0 0;padding:0;display:grid}
+.run-step{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;padding:4px 0 4px 26px;position:relative}
+.run-step>div:first-child{display:grid;min-width:0}.run-step small{color:var(--muted)}
+.run-step::before{content:"";position:absolute;left:4px;top:50%;width:10px;height:10px;margin-top:-6px;border-radius:50%;border:2px solid var(--line-strong)}
+.run-step.done{opacity:.65}.run-step.done::before{background:var(--ok);border-color:var(--ok)}
+.run-step.now::before{background:var(--accent);border-color:var(--accent)}
+.run-step.failed::before{background:var(--danger);border-color:var(--danger)}
+/* recipes and plans */
+.recipe-list{display:grid}
+.recipe-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:16px 0;border-bottom:1px solid var(--line)}
+.recipe-card:last-child{border-bottom:0}
+.recipe-text{flex:1 1 300px;display:grid;gap:3px;min-width:0}
+.recipe-text h3{margin:0;font-size:16px}.recipe-text p{margin:0}.recipe-text small{color:var(--muted)}.recipe-text small.station-issue{color:var(--danger)}
+.recipe-card .actions{margin:0;align-items:center}
+.recipe-more{position:relative;margin:0}.recipe-more .actions{margin-top:6px}
+.plan-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.presence{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
+.presence h2,.presence p{margin:0}
+.segmented-buttons{display:flex;gap:4px;padding:3px;border-radius:var(--r);background:var(--surface2)}
+.segmented-buttons button{background:none}
+.panel .segmented-buttons button[aria-pressed=true]{background:var(--accent-fill)!important;color:#fff}
+.week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.week-day{display:grid;align-content:start;gap:6px;min-height:92px;padding:10px;border-radius:var(--r);background:var(--surface2);min-width:0;font-size:13px}
+.week-day.today{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.week-item{display:grid;padding:6px 8px;border-radius:var(--r-sm);background:var(--surface);overflow-wrap:anywhere}
+.week-item b{font-variant-numeric:tabular-nums}
+.week-item.blocked b,.week-item.blocked span{text-decoration:line-through;color:var(--muted)}
+.plan-condition{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin:6px 0}
+.plan-condition[hidden],[data-for][hidden],[data-action-for][hidden]{display:none!important}
+.plan-condition input,.plan-condition select{min-width:0;width:100%}
+.weekday-picker{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.senses-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px;margin:0 0 14px}
+dialog.wide-dialog{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px}
+dialog.wide-dialog h3{margin:14px 0 4px}
+/* passport */
+.pass-progress{display:grid;gap:6px;margin:0 0 14px}.pass-progress progress{width:100%}
+.pass-step{padding:14px 16px;border-radius:var(--r-lg);background:var(--surface2)}
+.pass-step h3{margin:0 0 6px}.pass-step p{margin:0 0 8px}.pass-ask{font-size:18px;font-weight:620}
+.pass-list{list-style:none;margin:0;padding:0}
+.pass-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0 9px 24px;border-bottom:1px solid var(--line);position:relative}
+.pass-row>div{display:grid;min-width:0}.pass-row small{color:var(--muted)}
+.pass-row::before{content:"";position:absolute;left:4px;top:16px;width:10px;height:10px;border-radius:50%;border:2px solid var(--line-strong);box-sizing:border-box}
+.pass-row.ok::before{background:var(--ok);border-color:var(--ok)}.pass-row.part::before{border-color:var(--warn)}.pass-row.bad::before{background:var(--danger);border-color:var(--danger)}
+/* station */
+.station-now{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:12px 16px;border-radius:var(--r);background:var(--accent-soft)}
+.station-now[hidden]{display:none}.station-now strong{font-size:17px;margin-right:10px}.station-now p{margin:2px 0 0}
+.station-art[data-state=washing] .st-clean,.station-art[data-state=washing] .st-bay{stroke:var(--accent);stroke-width:2.5}
+.station-art[data-state=drying] .st-bay,.station-art[data-state=spinDrying] .st-bay{stroke:var(--warn);stroke-width:2.5}
+.station-art[data-state=emptying] .st-ramp{stroke:var(--accent);stroke-width:2.5}
+/* zones on the robot, drawing one */
+.robot-zone{fill:color-mix(in srgb,var(--danger) 18%,transparent);stroke:var(--danger);stroke-width:2;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;pointer-events:none}
+.robot-zone.mw{fill:color-mix(in srgb,var(--warn) 18%,transparent);stroke:var(--warn)}
+.rect-map{touch-action:none;cursor:crosshair}.rect-map[hidden]{display:none}.rect-map .room-shape{pointer-events:none}
+.rect-draw{fill:color-mix(in srgb,var(--accent) 25%,transparent);stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+@media(max-width:900px){
+ #menu-toggle{display:inline-flex!important;min-width:44px;justify-content:center;background:none}
+ .phone-only{display:inline-block}
+ #nav .nav-sub,#sidebar.open .nav-sub{display:grid;padding:0;gap:0}
+ #sidebar.open .nav-sub a .nav-icon{display:none}
+ #sidebar.open .nav-sub a{padding-left:46px;font-size:15px}
+ #sidebar.open .nav-group>a{border-top:0;font-weight:600}
+ .section-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -12px 8px;padding:0 12px}
+ .section-tabs[hidden]{display:none}.section-tabs::-webkit-scrollbar{display:none}
+ .section-tabs a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--muted);font-weight:560;font-size:14px;border-bottom:2px solid transparent;text-decoration:none}
+ .section-tabs a[aria-current]{color:var(--text);border-color:var(--accent)}
+ /* The header buttons move up into the app bar; the title is said by the tabs. */
+ .top{margin:0;display:block}
+ .title-block{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .top .top-actions{display:block;margin:0;width:auto}
+ .top-actions>#notification-open,.top-actions>#palette-open,.top-actions>#refresh,.top-actions>#help-open{position:fixed!important;top:8px;z-index:21;width:44px!important;min-width:44px!important;height:44px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;color:var(--text)!important;background:none!important;overflow:visible!important}
+ .top-actions>#help-open{right:56px}.top-actions>#refresh{right:100px}.top-actions>#palette-open{right:144px}.top-actions>#notification-open{right:188px}
+ .top-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #palette-hint{display:none}
+ #notification-count:not(:empty){position:absolute;top:2px;right:0}
+ .top-actions .banner.online{display:none}
+ .top-actions .banner{white-space:normal}
+ html:has(#sidebar.open) .section-tabs{visibility:hidden}
+ .week{grid-template-columns:minmax(0,1fr)}.week-day{min-height:0;grid-template-columns:96px minmax(0,1fr);align-items:start}.week-day>strong{grid-row:1/99}.week-day>*:not(strong){grid-column:2}
+ main{padding-top:8px}
+ /* Home: the map first, the start button always under the thumb. */
+ #overview .overview-map{min-height:0}
+ #overview .control-bar{position:fixed;inset:auto 0 calc(61px + env(safe-area-inset-bottom,0px));z-index:18;margin:0;padding:8px 12px;border:0;border-radius:0;background:var(--surface-solid);border-top:1px solid var(--line);display:flex;gap:8px}
+ #overview .control-bar>.primary{flex:1 1 auto;min-height:48px;font-size:16px}
+ #overview{padding-bottom:72px}
+ #overview .home-panel .panel-head{display:none}
+ #overview .home-panel{padding:10px}
+}
+@media(max-width:340px){.mobile .brand>span:last-child{display:none}}
+@media(max-width:560px){.plan-condition{grid-template-columns:minmax(0,1fr) auto}.plan-condition>:first-child{grid-column:1/-1}dialog.wide-dialog{padding:16px}}
+@media(max-width:900px){main{display:flex;flex-direction:column}main>.welcome-card{order:5}main>.page{min-width:0}#sidebar.open>nav{gap:10px!important}}
+.form-error:empty{display:none}
+.rt-row{background:none}.rt-row.dragging{background:var(--surface-solid)}
+.rt-how select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#overview .status-strip>.stat{grid-column:auto!important}
+.overview-grid:has(.run-now:not([hidden]):not(.stopped)) .next-panel{display:none}
+#station-settings .setting-row>.switch{justify-self:end}
+#mapstudio>.ms-header{margin-top:16px}
+@media(max-width:900px){
+ #overview .home-panel{position:relative;z-index:2}
+ #overview:not([hidden]){display:flex;flex-direction:column}#overview>.status-strip{order:2;margin:12px 0 0}#overview>.overview-grid{order:1}
+ .home-panel:has(.run-now:not([hidden]):not(.stopped)) .control-bar{display:none!important}
+}
+
+.head-link{min-width:44px;text-align:center}
+#dnd-form>.switch-row{min-height:44px}
+button.tonal{background:var(--accent-soft);color:var(--accent)}
+
+/* «Показать все разделы» shows all of them at once where they fit. */
+@media(min-width:1181px) and (min-height:860px){html:not(.workspace-simple) #nav .nav-sub{display:grid}html:not(.workspace-simple) #nav{gap:2px}}
+
+.robot-thing{fill:none;stroke:var(--muted);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.robot-thing.carpet{stroke-dasharray:2 3}
+#things-box{margin-top:16px}
+/* The editor on a phone: tools are one-line strips, the plan is on the first screen. */
+@media(max-width:900px){
+ .ms-canvas-panel .panel-head{margin-bottom:4px}
+ .ms-canvas-panel{display:flex;flex-direction:column}.ms-canvas-panel>*{order:2;min-width:0;max-width:100%}.ms-canvas-panel>.panel-head{order:0}.ms-canvas-panel>.ms-viewport{order:1}
+ .ms-canvas-panel>.actions:not([hidden]):not(.ms-canvas-bar),.ms-canvas-panel .ms-quick{display:flex!important;flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:none;padding-bottom:4px;margin-block:4px}
+ .ms-canvas-panel>.actions:not(.ms-canvas-bar)>*,.ms-canvas-panel .ms-quick>*{flex:0 0 auto;width:auto!important;white-space:nowrap}
+}
+/* A phone while the robot is out: «Стоп» keeps its word, its neighbours become icons, so the whole bar fits. */
+@media(max-width:720px){
+ .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])) :is([data-action=pause],[data-action=resume],[data-action=dock]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])) :is([data-action=pause],[data-action=resume],[data-action=dock]){min-width:44px;justify-content:center}
+ .quickbar:has([data-action=pause]:not([hidden])) .qb-locate{display:none}
+ .quickbar:has([data-action=resume]:not([hidden])){gap:4px;padding-inline:6px}
+ .quickbar:has([data-action=resume]:not([hidden])) .qb-group{gap:4px}
+ .quickbar:has([data-action=resume]:not([hidden])) button{padding-inline:8px}
+ .quickbar:has([data-action=resume]:not([hidden])) .qb-state{gap:5px;margin-right:0}
+ .quickbar:has([data-action=resume]:not([hidden])) [data-action=stop] .i{display:none}
+ /* A narrower phone or a wider font: a second row, never a cut button. */
+ .quickbar:has(:is([data-action=pause],[data-action=resume]):not([hidden])){flex-wrap:wrap;overflow-x:visible}
+}
+
+/* v0.56 «Дом по дням»: one hue, stronger = cleaned more recently; the words beside it say the same. */
+.days-controls{display:flex;align-items:center;gap:10px;margin:8px 0 14px}
+.days-controls[hidden]{display:none}
+.days-controls input{flex:1;min-width:0}
+.days-controls button{min-width:44px;min-height:44px;font-size:20px;line-height:1}
+.days-view{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:20px;align-items:start}
+.days-view:has(#days-map[hidden]){grid-template-columns:1fr}
+#days-map svg{display:block;width:100%;max-height:420px}
+#days-map text{fill:var(--text);pointer-events:none}
+.day-room{stroke:var(--map-room-line);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.day-now{--day:42%}.day-fresh{--day:26%}.day-week{--day:14%}.day-old{--day:5%}
+.day-now,.day-fresh,.day-week,.day-old{fill:color-mix(in srgb,var(--accent) var(--day),var(--map-room));background:color-mix(in srgb,var(--accent) var(--day),var(--map-room))}
+.day-none{fill:transparent;stroke-dasharray:5 4}
+#days-rooms{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#days-rooms li{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:center}
+.day-key{width:16px;height:16px;border-radius:5px;border:1px solid var(--map-room-line)}
+.day-key.day-none{border-style:dashed}
+@media(max-width:700px){.days-view{grid-template-columns:1fr}}
+
+/* v0.56: a family device cleans and nothing else (roles.py). */
+.family-device #nav a:not([href="#overview"],[href="#recipes"]),.family-device #nav-more,.family-device #nav-more-hint,.family-device .bottom-nav a:not([data-bottom=home],[data-bottom=clean]),
+.family-device article:has(>#recent),.family-device :is(#here-settings,#home-save,#palette-open,#recipe-new,#notification-open,#help-open,#section-tabs),.family-device main a:is([href="#dock"],[href="#settings"],[href="#diagnostics"],[href="#history"],[href="#plans"],[href="#robot"]){display:none!important}
+.family-device .bottom-nav{grid-template-columns:1fr 1fr}

@@ -28,7 +28,7 @@ from . import __version__
 log = logging.getLogger("vacuum.webhook")
 router = APIRouter(prefix="/api/webhook")
 KEY = "VACUUM_WEBHOOK_URL"
-SENT = {"command", "station", "schedule", "automation", "workflow", "mopcare", "connection", "state", "mission", "watchdog", "coverage", "alert"}
+SENT = {"command", "station", "schedule", "automation", "workflow", "mopcare", "connection", "state", "mission", "watchdog", "coverage", "alert", "plan", "cleaning_job"}
 MODE_KEY = "VACUUM_WEBHOOK_MODE"
 MODES = ("all", "problems")
 # «Only problems» (v0.39): owners on Roborock, Wyze and iRobot forums ask for exactly this — no
@@ -36,7 +36,8 @@ MODES = ("all", "problems")
 FAILED = {"rejected", "uncertain", "failed", "error", "timeout", "unverified", "cancelled", "stopped"}
 TITLES = {"command": "Команда роботу", "station": "Станция", "schedule": "Расписание", "automation": "Автоматизация",
           "workflow": "Программа уборки", "mopcare": "Уход за мопами", "connection": "Связь", "state": "Состояние робота",
-          "mission": "Миссия", "watchdog": "Надзор за роботом", "coverage": "Покрытие уборки", "alert": "Неполадка робота", "test": "Проверка"}
+          "mission": "Миссия", "watchdog": "Надзор за роботом", "coverage": "Покрытие уборки", "alert": "Неполадка робота", "plan": "План",
+          "cleaning_job": "Уборка закончена", "test": "Проверка"}
 
 
 def mode():
@@ -49,7 +50,9 @@ def important(kind, data):
     data = data or {}
     if kind in ("alert", "watchdog", "connection"): return kind != "connection" or data.get("status") in ("offline", "online")
     if kind == "mission": return data.get("autopilot") == "stopped"
-    if kind == "coverage": return False
+    if kind in ("coverage", "cleaning_job"): return False
+    # A plan that did not clean, and a reminder the person asked for, are what «only problems» is for.
+    if kind == "plan": return str(data.get("result", "")).startswith(("Пропущено", "Отклонено", "Не выполнено", "Напоминание"))
     return str(data.get("status", "")).lower() in FAILED
 
 

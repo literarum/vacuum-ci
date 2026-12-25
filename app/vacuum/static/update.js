@@ -26,7 +26,7 @@
   $("update-notes").hidden=!(c&&c.available&&c.notes);$("update-notes-text").textContent=c?.notes||"";
   $("update-link").hidden=!c?.link;if(c?.link)$("update-link").href=c.link;
   $("update-token-state").textContent=state.token_set?"Ключ сохранён.":"Ключ не задан.";
-  $("update-token-clear").hidden=!state.token_set;
+  $("update-token-clear").hidden=!state.token_set;$("update-token-box").hidden=!state.token_set&&c?.status!=="access_required";
   const back=$("update-rollback");back.hidden=!state.previous||state.previous===state.current||!!pend;
   back.textContent="Вернуть версию "+(state.previous||"");back.disabled=!state.can_restart||state.busy;
  }

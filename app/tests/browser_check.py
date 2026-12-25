@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); wait_until(page, "document.querySelector('#tour').hidden")
     wait_until(page, "document.querySelector('#checklist-count').textContent.startsWith('2 из 6')")
     # A first visit shows the short menu; one button reveals every section.
-    assert page.locator("nav a[href='#missions']").is_hidden() and page.locator("nav a[href='#schedule']").is_visible()
+    assert page.locator("nav a[href='#missions']").is_hidden() and page.locator("nav a[href='#recipes']").is_visible()
     page.locator("#nav-more").click()
     assert page.locator("nav a[href='#missions']").is_visible() and page.locator("#nav-more").inner_text()=="Только основные разделы"
     page.locator("nav a[href='#dock']").click()
@@ -352,11 +352,11 @@ with sync_playwright() as pw:
     wait_until(mobile, "document.querySelector('#banner').textContent.includes('Связь доступна')")
     mobile.screenshot(path=str(out/"Vacuum-mobile.png"),full_page=True)
     assert mobile.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    mobile.locator("[data-bottom=map]").click()
-    wait_until(mobile, "document.querySelector('[data-bottom=map]').getAttribute('aria-current')==='page'")
+    mobile.locator("#section-tabs a[href='#map']").click()      # v0.54: five sections below, the pages of a section above
+    wait_until(mobile, "document.querySelector('[data-bottom=home]').getAttribute('aria-current')==='page'")
     mobile.wait_for_selector(".room-check")
     assert mobile.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    mobile.locator("#bottom-more").click()      # v0.49: one menu button on a phone
+    mobile.locator("#menu-toggle").click()      # v0.49: one menu button on a phone
     mobile.locator("#nav-more").click()
     mobile.locator("nav a[href='#mapstudio']").click()
     mobile.wait_for_selector("#ms-svg .ms-shape")
