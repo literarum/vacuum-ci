@@ -371,6 +371,12 @@ with sync_playwright() as pw:
     wait_until(mobile, saved,arg=True)
     mobile.reload(); mobile.wait_for_selector("#ms-svg .ms-shape")
     assert mobile.evaluate("document.getElementById('ms-pro').open")
+    # The page above still grows right after a reload: click once the summary has stopped moving.
+    where=None
+    for _ in range(60):
+        now=mobile.evaluate("scrollY+document.querySelector('#ms-pro>summary').getBoundingClientRect().top")
+        if now==where: break
+        where=now; mobile.wait_for_timeout(400)
     mobile.locator("#ms-pro>summary").click(); wait_until(mobile, saved,arg=False)
     mobile.reload(); mobile.wait_for_selector("#ms-svg .ms-shape")
     assert not mobile.evaluate("document.getElementById('ms-pro').open")
