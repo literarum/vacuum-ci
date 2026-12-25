@@ -63,6 +63,16 @@ def test_check_falls_back_to_the_branch_and_compares_versions():
     assert not su.check(client=GitHub("0.36.0"), current="0.36.0")["available"]
 
 
+def test_an_old_token_does_not_stand_in_the_way_of_the_public_repository(tmp_path):
+    class Refusing(GitHub):
+        def open(self, req, timeout=None):
+            if req.get_header("Authorization"): raise HTTPError(req.full_url, 401, "Bad credentials", {}, None)
+            return super().open(req, timeout=timeout)
+    gh = Refusing(); info = su.check("github_pat_expired", client=gh, current="0.36.0"); assert info["available"]
+    su.download(gh, info["_pick"], "github_pat_expired", tmp_path / "x.zip"); assert (tmp_path / "x.zip").stat().st_size
+    assert su.REPO == "literarum/vacuum-ci"
+
+
 def test_private_repository_needs_a_token_and_never_leaks_it_to_downloads(tmp_path):
     with pytest.raises(su.UpdateError, match="ключ доступа"):
         su.check(client=GitHub(private=True), current="0.36.0")
@@ -81,8 +91,8 @@ def test_private_repository_needs_a_token_and_never_leaks_it_to_downloads(tmp_pa
 def test_release_is_preferred_and_its_sha256_is_checked(tmp_path):
     archive = zip_bytes("0.37.0", top="Vacuum")
     import hashlib
-    rel = {"tag_name": "v0.37.0", "body": "Notes", "html_url": "https://github.com/literarum/Vacuum/releases/tag/v0.37.0",
-           "assets": [{"name": "Vacuum-v0.37.0.zip", "url": "https://api.github.com/repos/literarum/Vacuum/releases/assets/1",
+    rel = {"tag_name": "v0.37.0", "body": "Notes", "html_url": "https://github.com/literarum/vacuum-ci/releases/tag/v0.37.0",
+           "assets": [{"name": "Vacuum-v0.37.0.zip", "url": "https://api.github.com/repos/literarum/vacuum-ci/releases/assets/1",
                        "size": len(archive), "digest": "sha256:" + hashlib.sha256(archive).hexdigest()}]}
     gh = GitHub("0.36.5", release=rel, archive=archive)
     info = su.check(client=gh, current="0.36.0")

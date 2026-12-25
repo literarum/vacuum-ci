@@ -16,7 +16,8 @@ Sources, in order:
    publishes for the asset, when it does);
 2. otherwise the default branch: its app/vacuum/__init__.py gives the version, the branch ZIP
    the files.
-A private repository needs a read-only GitHub token (VACUUM_GITHUB_TOKEN); a public one does not.
+The repository is public and needs no token. One saved for the earlier private repository
+(VACUUM_GITHUB_TOKEN) may be expired or made for that repository only: then the same is asked without it.
 No downloaded code is executed here: files are only unpacked and copied."""
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import __version__
 
-REPO = "literarum/Vacuum"
+REPO = "literarum/vacuum-ci"       # the public repository; literarum/Vacuum is private and legacy (docs/IMPORT_STATUS.md)
 BRANCH = "main"
 API = "https://api.github.com/repos/" + REPO
 MAX = 128 * 1024 ** 2
@@ -115,6 +116,8 @@ def fetch(client, url, token, accept="application/vnd.github+json", limit=1024 *
         with client.open(Request(url, headers=headers(token, accept)), timeout=15) as r:
             raw = r.read(limit + 1)
     except HTTPError as exc:
+        if token and exc.code in (401, 403):
+            return fetch(client, url, None, accept, limit)
         if exc.code == 404:
             raise LookupError(url) from None
         if exc.code in (401, 403):
@@ -206,6 +209,8 @@ def download(client, pick, token, dest: Path, deadline=300):
                 h.update(chunk)
                 out.write(chunk)
     except HTTPError as exc:
+        if token and exc.code in (401, 403) and not size:
+            return download(client, pick, None, dest, deadline)
         raise UpdateError(f"GitHub не отдал архив (ошибка {exc.code})") from None
     except (URLError, TimeoutError, ConnectionError):
         raise UpdateError("Связь с GitHub прервалась во время загрузки. Повторите.") from None

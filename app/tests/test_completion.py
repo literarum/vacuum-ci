@@ -47,7 +47,7 @@ class Client:
     def open(self,req,timeout):
         self.requests.append(req.full_url);return io.BytesIO(self.data)
 def release_data(size=10):
-    return {"tag_name":"v0.13.0","draft":False,"prerelease":False,"assets":[{"name":"Vacuum-v0.13.0.zip","size":size,"browser_download_url":"https://github.com/literarum/Vacuum/releases/download/v0.13.0/Vacuum-v0.13.0.zip"}]}
+    return {"tag_name":"v0.13.0","draft":False,"prerelease":False,"assets":[{"name":"Vacuum-v0.13.0.zip","size":size,"browser_download_url":"https://github.com/literarum/vacuum-ci/releases/download/v0.13.0/Vacuum-v0.13.0.zip"}]}
 def test_release_metadata():
     data=release_data();result=latest(Client(json.dumps(data).encode()))
     assert version_tuple(result["tag"])>(0,12,0)
