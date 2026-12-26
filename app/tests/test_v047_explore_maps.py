@@ -80,7 +80,7 @@ def test_ecovacs_rooms_fall_back_to_attribute_names_and_duplicates(monkeypatch):
     p, sent = ha(monkeypatch, {"rooms": {"bedroom": [2, 4], "living_room": 1}}, None)
     async def go():
         m = await p.map()
-        assert [(r["id"], r["name"]) for r in m["rooms"]] == [("1", "Living room"), ("2", "Bedroom"), ("4", "Bedroom 2")]
+        assert [(r["id"], r["name"]) for r in m["rooms"]] == [("1", "Гостиная"), ("2", "Спальня"), ("4", "Спальня 2")]
     asyncio.run(go())
 
 

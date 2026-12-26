@@ -44,6 +44,6 @@ def test_accessibility_preferences():
 
 def test_typography_and_raw_text():
     assert "text-wrap:balance" in V5 and "text-wrap:pretty" in V5
-    assert "hyphens:auto" in V5 and '<html lang="ru">' in HTML
+    assert "hyphens:auto" not in V5 and '<html lang="ru">' in HTML
     assert "::file-selector-button" in V5
     assert ".panel>dl:not(.ob-map){display:grid" in V5

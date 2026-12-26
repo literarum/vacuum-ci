@@ -28,7 +28,7 @@ async function api(path,method="GET",body,signal){
  if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
  // Only reads get a client-side timeout. Mutations are never automatically retried.
  const controller=method==="GET"?new AbortController():null;
- const timer=controller?setTimeout(()=>controller.abort(),30000):null;
+ const timer=controller?setTimeout(()=>controller.abort(),path==="/api/state"?10000:30000):null;
  if(controller)options.signal=controller.signal;
  else if(signal)options.signal=signal;
  let r;try{r=await fetch(path,options)}catch{const e=Error(method==="GET"?"Нет связи с приложением или превышено время ожидания. Проверьте, запущен ли Vacuum.":"Связь прервана. Результат команды неизвестен — проверьте состояние перед повтором.");e.transport=true;throw e}finally{if(timer)clearTimeout(timer)}
@@ -41,6 +41,9 @@ async function api(path,method="GET",body,signal){
 function supported(action){
  return ["declared","verified","simulated","experimental"].includes(current.capabilities[action]);
 }
+// The same rule as station.busy(): drying lasts for hours, so a new clean interrupts it instead of waiting.
+function isDrying(){return ["drying","spinDrying"].includes(current.state?.station)}
+function stationBusy(){return ![null,undefined,"idle"].includes(current.state?.station)&&!isDrying()}
 function blockedReason(action,fromRemote=false){
  const st=current.state.status;
  if(!authenticated)return "Войдите в приложение";
@@ -51,12 +54,12 @@ function blockedReason(action,fromRemote=false){
  if(!supported(action))return "Функция недоступна в текущем адаптере";
  if((current.drive_active||window.remoteControl?.isActive())&&!["stop","dock"].includes(action))return "Активно ручное управление";
  if(!current.start_pending&&current.confirming_action===action&&action!=="stop")return "Дождитесь ответа робота";
- if((current.station_pending||(page==="dock"&&window.stationCenter?.hasOperation()))&&!["stop","locate"].includes(action))return "Операция станции ещё не разрешена";
+ if((current.station_pending||(page==="dock"&&window.stationCenter?.hasOperation()))&&!["stop","locate"].includes(action))return "Дождитесь, пока станция закончит";
  if(current.workflow_active&&!["stop","dock","pause","resume"].includes(action))return "Выполняется программа уборки";
  if(["start","rooms","spot"].includes(action)){
   if(current.start_pending)return "Дождитесь подтверждения запуска. Повтор пока заблокирован.";
   if(!["idle","docked"].includes(st))return "Робот уже занят";
-  if(![null,undefined,"idle"].includes(current.state.station))return "Док-станция занята";
+  if(stationBusy())return "Док-станция занята";
  }
  if(action==="cancel_dock"&&st!=="returning")return "Робот не возвращается на станцию";
  // v0.47: «Стоп» for a robot at rest with nothing running only looked like a working button.
@@ -65,7 +68,7 @@ function blockedReason(action,fromRemote=false){
  if(action==="pause"&&st==="servicing")return "Робот на станции по ходу уборки. Прервать её можно кнопкой «Стоп».";
  if(action==="pause"&&st!=="cleaning")return "Нет активной уборки";
  if(action==="resume"&&st!=="paused")return "Уборка не на паузе";
- if(["wash","dry","empty"].includes(action)&&(st!=="docked"||![null,undefined,"idle"].includes(current.state.station)||current.start_pending))return "Робот должен быть на свободной станции";   // v0.48: null = the station reports no state (T30C)
+ if(["wash","dry","empty"].includes(action)&&(st!=="docked"||stationBusy()||action==="dry"&&isDrying()||current.start_pending))return action==="dry"&&isDrying()?"Мопы уже сохнут":"Робот должен быть на свободной станции";   // v0.48: null = the station reports no state (T30C)
  return "";
 }
 function can(action){return !blockedReason(action)}
@@ -169,7 +172,7 @@ function updateControls(){
   b.disabled=whole?!can("start"):(!can("rooms")||!!mapData.stale);b.title=whole?(blockedReason("start")||""):mapData.stale?"Карта устарела — обновите её":blockedReason("rooms")}
  const area=[...selected].reduce((a,id)=>a+(Number(mapData.rooms?.find(r=>r.id===id)?.area)||0),0);
  $("room-count").textContent=selected.size?"Выбрано комнат: "+selected.size+(area?" · ≈ "+area.toLocaleString("ru-RU")+" м²":""):"";
- const sel=$("preset-selection");if(sel)sel.textContent="Сохранится: "+(selected.size?[...selected].map(roomName).join(", "):"весь дом")+(chosenMode()!==null?", режим: "+(I18N.modes[$("room-mode").value]||"").toLowerCase()+"":"")+". Комнаты выбираются в разделе «Карта и комнаты».";
+ const sel=$("preset-selection");if(sel)sel.textContent="Сохранится: "+(selected.size?[...selected].map(roomName).join(", "):"весь дом")+(chosenMode()!==null?", режим: "+(I18N.modes[$("room-mode").value]||"").toLowerCase()+"":"")+". Комнаты выбираются в разделе «Карта робота».";
  $("intent-confirm").disabled=!pendingIntent||!can(pendingIntent.action);
  document.querySelectorAll("[data-preset-run]").forEach(b=>{b.disabled=!can(b.dataset.presetRun)});
  updateQuickbar();
@@ -202,7 +205,7 @@ function syncSetting(id,value){
 }
 function roomName(id){return mapData.rooms?.find(r=>r.id===id)?.name||id}
 function commandTitle(r){let args={};try{args=JSON.parse(r.args||"{}")}catch{}const name=I18N.action(r.action);if(r.action==="extra"&&args.control)return name+": "+I18N.action(args.control);if(r.action==="rooms"&&Array.isArray(args.rooms))return name+": "+args.rooms.map(roomName).join(", ");if(r.action==="power"&&args.value!=null)return name+": "+I18N.label(I18N.power,args.value);if(r.action==="water"&&args.value!=null)return name+": "+I18N.label(I18N.water,args.value);if(r.action==="mode"&&args.value!=null)return name+": "+I18N.label(I18N.modes,args.value);return name}
-function eventItem(r){return item(I18N.eventTitle(r.kind),date(r.at)+" · "+I18N.eventText(r.kind,r.data,labels))}
+function eventItem(r){const t=I18N.eventText(r.kind,r.data,labels);return item(I18N.eventTitle(r.kind),date(r.at)+(t?" · "+t:""))}
 let cancellingRun=null,dismissedFailure=null;
 $("program-dismiss").addEventListener("click",()=>{
  dismissedFailure=current.workflow_failure?.id;
@@ -261,8 +264,9 @@ function renderState(){
  setText("station",labels[s.station]||fmt(s.station));setText("side-provider",current.provider?I18N.provider(current.provider):"—");setText("settings-provider",current.provider?I18N.provider(current.provider):"—");setText("ha-event-status",current.provider==="home_assistant"?(current.ha_stream_connected?"Home Assistant WebSocket подключён · REST-проверка":"REST · поток недоступен или отключён"):"Локальные снимки состояния");
  const isDemo=current.provider==="simulator",none=current.provider==="none";renderOverview();setText("robot-title",none?"Робот не подключён":isDemo?"Тестовый симулятор":"Ваш DEEBOT");
  // Explain what "Начать" does for the adapter actually in use, not for all of them at once.
- setText("start-note",({none:"Нажмите «Подключить робота» вверху — после этого здесь появятся карта и управление.",simulator:"Симулятор: настоящий робот не двигается.",home_assistant:"«Начать» использует режим уборки, выбранный на роботе."}[current.provider]||"")+"");
- setText("home-sub",none?"Карта и комнаты появятся после подключения":"Нажмите на комнату, чтобы выбрать её для уборки");
+ setText("start-note",({none:"Нажмите «Подключить робота» вверху — после этого здесь появятся карта и управление.",simulator:"Симулятор: настоящий робот не двигается.",home_assistant:s.mode!=null&&I18N.modes[s.mode]?"Сейчас на роботе: "+I18N.modes[s.mode].toLowerCase()+"."+(isDrying()?" Сушка мопов прервётся.":""):"Режим уборки — тот, что выбран на роботе."}[current.provider]||"")+"");
+ const onJob=["cleaning","paused","returning","servicing","moving"].includes(s.status);if(onJob)setText("start-note","");
+ setText("home-sub",none?"Карта и комнаты появятся после подключения":onJob?"":clickableMap()?"Нажмите на комнату, чтобы выбрать её для уборки":mapData?.rooms?.length?"Выберите комнаты или уберите весь дом":"Комнаты появятся после первой карты робота");
  setText("banner-text",current.transportError?"Сервер Vacuum недоступен":none?"Робот не подключён":(isDemo?"Тестовый симулятор. ":I18N.provider(current.provider)+". ")+(current.online?"Связь доступна":"Нет связи или данные устарели")+(current.quiet_hours_active?". Тихие часы":"")+(!current.online&&current.offline_hint?". Автопроверка: «"+current.offline_hint.title+"»":"")+(current.error?". "+I18N.message(current.error):""));
  $("banner").className="banner "+(current.online?"online":"offline");$("banner-check").hidden=current.online||none||!!current.transportError;setText("ov-station",s.station==null?"—":s.station==="idle"?"Свободна":(labels[s.station]||fmt(s.station)));
  const opts=s.power_options;if(current.provider==="home_assistant"&&Array.isArray(opts)&&opts.length){
@@ -277,7 +281,7 @@ function renderState(){
  if(s.status==="cleaning")loadEta();else{etaText="";etaAt=0;setTitleEta(null)}
  // v0.49: no empty «—» cards before the first clean (Apple HIG: show content, not placeholders).
  for(const id of ["area","duration"])$(id).closest(".stat").hidden=nothingYet&&!live;
- const diag=[["Подключение",I18N.provider(current.provider)],["Связь",current.online?"Доступна":"Нет актуальных данных"],["Возраст данных",current.observation_age_seconds==null?"—":ageText(current.observation_age_seconds)],["Состояние",labels[s.status]||fmt(s.status)],["Станция",labels[s.station]||fmt(s.station)],["Заряд",s.battery==null?"—":Math.round(s.battery)+"%"],["Ошибка",s.error?I18N.message(String(s.error)):(current.error?I18N.message(current.error):"Нет")]];
+ const diag=[["Подключение",I18N.provider(current.provider)],["Связь",current.online?"Доступна":"Нет актуальных данных"],["Возраст данных",current.observation_age_seconds==null?"—":ageText(current.observation_age_seconds)],["Состояние",labels[s.status]||fmt(s.status)],["Станция",labels[s.station]||fmt(s.station)],["Заряд",s.battery==null?"—":Math.round(s.battery)+"%"],["Ошибка",s.error&&String(s.error)!=="0"?I18N.message(String(s.error)):(current.error?I18N.message(current.error):"Нет")]];
  const dsig=JSON.stringify(diag);if($("diag-summary").dataset.sig!==dsig){$("diag-summary").dataset.sig=dsig;$("diag-summary").replaceChildren(...diag.map(([k,v])=>{const n=el("div",undefined,"telemetry-row");n.append(el("span",k),el("strong",v));return n}))}
  syncSetting("power",s.power);syncSetting("water",s.water);syncSetting("mode",s.mode);
  $("raw").textContent=JSON.stringify(s,null,2);
@@ -292,9 +296,22 @@ let loadedVersion=null;
 function checkVersion(v){if(!v)return;if(!loadedVersion){loadedVersion=v;return}if(v!==loadedVersion&&$("update-notice").hidden){$("update-text").textContent="Vacuum обновлён до версии "+v+". Перезагрузите страницу, чтобы получить новый интерфейс.";$("update-notice").hidden=false}}
 $("update-reload").addEventListener("click",()=>location.reload());
 let manualRefreshQueued=false;
+// v0.57: what the robot does is shown at once even while the map or the journal is still loading:
+// one slow panel used to hold back every state for up to 30 seconds.
+let stateSeq=0,statePolling=false;
+function applyState(d){const recovering=current.transportError;stateSeq++;current=d;current.transportError=false;renderState();document.dispatchEvent(new Event("vacuum:state"));checkVersion(current.version);if(recovering&&current.online)notify("Связь с приложением восстановлена")}
+async function pollState(){
+ if(statePolling)return;statePolling=true;
+ try{const seq=stateSeq,d=await api("/api/state");if(seq===stateSeq)applyState(d)}
+ catch(e){current.online=false;current.transportError=!!e.transport;renderState();throw e}
+ finally{statePolling=false}
+}
 async function refresh(snapshot=null){
- if(refreshing||!authenticated)return;refreshing=true;
- try{try{const recovering=current.transportError;current=snapshot?.provider&&snapshot?.state?snapshot:await api("/api/state");current.transportError=false;renderState();document.dispatchEvent(new Event("vacuum:state"));checkVersion(current.version);if(recovering&&current.online)notify("Связь с приложением восстановлена")}catch(e){current.online=false;current.transportError=!!e.transport;renderState();throw e}if(page==="dock")await window.stationCenter?.load();if(page==="map")await loadMap();if(page==="composer")await loadWorkflowRuns();if(["overview","history","analytics"].includes(page)&&Date.now()-lastHistoryLoad>15000)await loadHistory()}catch(e){notify(e.message,true)}finally{
+ if(!authenticated)return;
+ const live=snapshot?.provider&&snapshot?.state;
+ if(refreshing){if(live)applyState(snapshot);return}
+ refreshing=true;
+ try{if(live)applyState(snapshot);else await pollState();if(page==="dock")await window.stationCenter?.load();if(page==="map")await loadMap();if(page==="composer")await loadWorkflowRuns();if(["overview","history","analytics"].includes(page)&&Date.now()-lastHistoryLoad>15000)await loadHistory()}catch(e){notify(e.message,true)}finally{
   refreshing=false;
   if(manualRefreshQueued){
    manualRefreshQueued=false;
@@ -365,6 +382,7 @@ function orderBadges(v,polygons,font){
  v.append(g);
 }
 // Shared SVG builder for the map page and the overview "home" card.
+function clickableMap(){return ["vector","geometry"].includes(mapData?.kind)&&mapData.rooms?.some(r=>r.polygon?.length>=3)||!!overlay?.data?.available}
 function mapSvg(rooms,rawPos){
   let viewBox="0 0 "+mapData.width+" "+mapData.height;
   if(mapData.kind==="geometry"){
@@ -449,7 +467,7 @@ function updateOverviewAction(){
 function renderMap(){
  const rooms=Array.isArray(mapData.rooms)?mapData.rooms:[];const dest=$("map-view");
  // The live refresh re-renders every 2 s; rebuilding unchanged SVG would swallow a click in progress.
- const signature=JSON.stringify([mapData.revision,mapData.stale,mapData.kind,rooms,mapData.robot,mapData.trace,mapData.raw_positions,[...selected],$("map-raw-overlay").checked]);
+ const signature=JSON.stringify([clickableMap(),mapData.revision,mapData.stale,mapData.kind,rooms,mapData.robot,mapData.trace,mapData.raw_positions,[...selected],$("map-raw-overlay").checked]);
  renderOverview();
  if(signature===mapSignature&&dest.firstElementChild){updateControls();return}
  mapSignature=signature;
@@ -465,7 +483,7 @@ function renderMap(){
  }else dest.replaceChildren(mapEmpty(mapData.kind==="rooms"?"rooms":mapData.kind==="geometry"?"geometry":current.provider==="none"?"offline":"none",false));
  const oldFocus=document.activeElement?.dataset?.roomCheck;
  const list=$("rooms");list.replaceChildren();
- for(const r of rooms){const label=el("label",undefined,"room-check tint-"+(rooms.indexOf(r)%6)),c=el("input");c.type="checkbox";c.checked=selected.has(r.id);c.disabled=!!mapData.stale||r.cleanable===false;c.dataset.roomCheck=r.id;c.addEventListener("change",()=>toggleRoom(r.id));label.append(c,el("span",r.name));list.append(label)}
+ for(const r of rooms){const label=el("label",undefined,clickableMap()?"room-check tint-"+(rooms.indexOf(r)%6):"room-check"),c=el("input");c.type="checkbox";c.checked=selected.has(r.id);c.disabled=!!mapData.stale||r.cleanable===false;c.dataset.roomCheck=r.id;c.addEventListener("change",()=>toggleRoom(r.id));label.append(c,el("span",r.name));list.append(label)}
  if(oldFocus){[...list.querySelectorAll("input")].find(x=>x.dataset.roomCheck===oldFocus)?.focus({preventScroll:true})}
  if(!rooms.length)list.append(el("p","Нет доступных комнат","muted"));
  setText("map-info",(mapData.simulated?"Тестовая карта симулятора. ":"")+(mapData.stale?"Данные устарели. ":"")+(mapData.kind==="geometry"?"Контуры из Home Assistant: размеры приблизительные. ":"")+(mapData.kind==="image"&&overlay.data?.available?"Если подпись не совпадает с комнатой, выбирайте в списке. ":"")+(document.documentElement.classList.contains("workspace-simple")?"":"Версия карты: "+fmt(mapData.revision)));updateControls();
@@ -563,7 +581,7 @@ async function loadPresets(){const rows=await api("/api/presets");rowsOrEmpty("p
 async function loadNotes(){const rows=await api("/api/maintenance");rowsOrEmpty("notes",rows.map(r=>item(r.text,date(r.at),delButton("/api/maintenance/"+r.id,loadNotes,r.text))),"Записей пока нет — отметьте замену выше.")}
 // v0.56: a device signed in «только для уборки» (roles.py). The server refuses the rest; here it is not shown.
 const familyDevice=()=>window.vacuumAuth?.role==="home";
-const subtitles={overview:"Карта, выбор комнат и текущая уборка",recipes:"Готовые уборки: комнаты, порядок и настройки",plans:"Уборка сама: по времени, когда никого нет дома или давно не убирали",robot:"Проверка возможностей и настройки самого робота",map:"Выбор комнат и уборка по карте робота",control:"Ручное движение, уборка, мытьё и настройки робота — по вкладкам",dock:"Станция OMNI: обслуживание, датчики и уход",missions:"Сложные задания, которые робот выполняет сам: пересканирование, несколько проходов, уборка с проверкой",composer:"Своя очерёдность: например, сначала кухня пылесосом, затем ванная с мытьём",studio:"Любимые уборки в одно нажатие и команды словами",automation:"Запуск по условию: «в 9:00, если робот на станции и заряд выше 50%»",schedule:"Регулярная уборка всего дома в выбранные дни и время",mapstudio:"Пересканирование квартиры, точный план, мебель, покрытие и маршруты",analytics:"Заряд и активность робота по дням",history:"Журнал команд и событий",maintenance:"Записи о замене расходников и уходе",diagnostics:"Проверка связи с роботом по шагам и что делать, если она пропала",settings:"Интерфейс, подключение, резервные копии"};
+const subtitles={overview:"Карта, выбор комнат и текущая уборка",recipes:"Готовые уборки: комнаты, порядок и настройки",plans:"Уборка сама: по времени, когда никого нет дома или давно не убирали",robot:"Проверка возможностей и настройки самого робота",trials:"Vacuum выполнит на роботе каждую свою функцию и покажет, что работает, а что нет",map:"Выбор комнат и уборка по карте робота",control:"Ручное движение, уборка, мытьё и настройки робота — по вкладкам",dock:"Станция OMNI: обслуживание, датчики и уход",missions:"Сложные задания, которые робот выполняет сам: пересканирование, несколько проходов, уборка с проверкой",composer:"Своя очерёдность: например, сначала кухня пылесосом, затем ванная с мытьём",studio:"Любимые уборки в одно нажатие и команды словами",automation:"Запуск по условию: «в 9:00, если робот на станции и заряд выше 50%»",schedule:"Регулярная уборка всего дома в выбранные дни и время",mapstudio:"Пересканирование квартиры, точный план, мебель, покрытие и маршруты",analytics:"Заряд и активность робота по дням",history:"Журнал команд и событий",maintenance:"Записи о замене расходников и уходе",diagnostics:"Проверка связи с роботом по шагам и что делать, если она пропала",settings:"Интерфейс, подключение, резервные копии"};
 async function navigate(){const previous=page;const hash=location.hash.slice(1);page=/^[a-z]+$/.test(hash)&&document.getElementById(hash)?.classList.contains("page")?hash:"overview";
  if(familyDevice()&&!["overview","recipes"].includes(page))page="overview";
  if(!document.getElementById(page)?.classList.contains("page"))page="overview";
@@ -576,7 +594,7 @@ async function navigate(){const previous=page;const hash=location.hash.slice(1);
  if(previous!==page){commandGeneration++;$("page-title").setAttribute("tabindex","-1");$("page-title").focus({preventScroll:true});if(noticePage&&noticePage!==page){$("notice").textContent="";$("notice").classList.remove("error");noticePage=""}}
  window.experience?.navigate();
  if(!authenticated)return;
- try{if(page==="automation"){await window.workspaceCenter?.open();await window.advancedCenter?.open()}if(page==="settings")await window.systemCenter?.open();if(page==="control")await window.remoteControl?.open();if(page==="dock")await window.stationCenter?.open();if(page==="missions"){if(!mapData.rooms?.length){try{await loadMap()}catch{}}await window.missionStudio?.open();window.coverageView?.open()}if(page==="map")await loadMap();if(page==="mapstudio"&&window.mapStudio)await window.mapStudio.open();if(page==="schedule")await loadSchedules();if(page==="studio"){await loadMap();await loadPresets()}if(page==="maintenance"){await loadNotes();await loadConsumables()}if(page==="composer"){await loadMap();renderWorkflowSteps();await loadWorkflows();await loadWorkflowRuns()}if(page==="overview"){await loadMap();if(!familyDevice())api("/api/schedules").then(noteNextSchedule).catch(()=>{})}if(page==="analytics")loadInsights();if(page==="diagnostics")window.connectionCheck?.history();if(["overview","analytics","history"].includes(page)){if(page==="history"&&!mapData.rooms?.length){try{await loadMap()}catch{}historyFingerprint=""}await loadHistory()}}catch(e){notify(e.message,true)}
+ try{if(page==="automation"){await window.workspaceCenter?.open();await window.advancedCenter?.open()}if(page==="settings")await window.systemCenter?.open();if(page==="control")await window.remoteControl?.open();if(page==="dock")await window.stationCenter?.open();if(page==="trials")await window.trialsPage?.open();if(page==="missions"){if(!mapData.rooms?.length){try{await loadMap()}catch{}}await window.missionStudio?.open();window.coverageView?.open()}if(page==="map")await loadMap();if(page==="mapstudio"&&window.mapStudio)await window.mapStudio.open();if(page==="schedule")await loadSchedules();if(page==="studio"){await loadMap();await loadPresets()}if(page==="maintenance"){await loadNotes();await loadConsumables()}if(page==="composer"){await loadMap();renderWorkflowSteps();await loadWorkflows();await loadWorkflowRuns()}if(page==="overview"){await loadMap();if(!familyDevice())api("/api/schedules").then(noteNextSchedule).catch(()=>{})}if(page==="analytics")loadInsights();if(page==="diagnostics")window.connectionCheck?.history();if(["overview","analytics","history"].includes(page)){if(page==="history"&&!mapData.rooms?.length){try{await loadMap()}catch{}historyFingerprint=""}await loadHistory()}}catch(e){notify(e.message,true)}
 }
 function bindForm(id,fn){$(id).addEventListener("submit",async e=>{e.preventDefault();const submit=e.currentTarget.querySelector("button[type=submit],button:not([type])");submit.disabled=true;try{await fn(e);notify("Сохранено")}catch(err){notify(err.message,true)}finally{submit.disabled=false}})}
 document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.action)));
@@ -689,7 +707,7 @@ function syncLive(){
  });
  liveStream.onerror=()=>{lastStream=0;if(!authenticated){liveStream?.close();liveStream=null}};
 }
-setInterval(()=>{syncLive();if(!document.hidden&&Date.now()-lastStream>5000)refresh()},3000);
+setInterval(()=>{syncLive();if(!document.hidden&&Date.now()-lastStream>5000){if(refreshing)pollState().catch(()=>{});else refresh()}},3000);
 document.addEventListener("visibilitychange",syncLive);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(authenticated)refresh();else if(current.transportError)bootstrap()}});
 window.addEventListener("online",()=>authenticated?refresh():bootstrap());

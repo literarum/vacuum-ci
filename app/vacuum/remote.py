@@ -118,11 +118,12 @@ class Remote:
         from . import quiet
         if e.drive.active(): return "роботом управляют с пульта"
         if e.here.active(): return "идёт уборка с места"
+        if e.trials.owns(): return "идёт полная проверка робота"
         if e.explore.active(): return "идёт разведка территории"
         if st.get("status") == "docked": return "робот уже на станции"
         if st.get("status") not in ("idle",): return "робот занят"
         if (st.get("battery") or 0) < MIN_BATTERY: return "мало заряда (нужно от " + str(MIN_BATTERY) + "%)"
-        if e.workflows.active() or e.station.active(): return "робот занят другой задачей"
+        if e.workflows.active() or e.station.pending(): return "робот занят другой задачей"
         try:
             if quiet.inside(quiet.settings(e.db), __import__("datetime").datetime.now().astimezone()): return "сейчас тихие часы"
         except Exception: pass

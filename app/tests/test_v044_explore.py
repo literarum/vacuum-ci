@@ -203,7 +203,7 @@ def test_start_refusals(tmp_path):
         p.state["battery"] = 90; p.state["status"] = "cleaning"
         async with e.lock:
             await e.refresh(force=True)
-            with pytest.raises(HTTPException, match="заняты"): await e.explore.start_locked(Start())
+            with pytest.raises(HTTPException, match="уже убирает"): await e.explore.start_locked(Start())
         p.state["status"] = "docked"
         p.revealed = ["pantry", "loggia"]
         async with e.lock:

@@ -150,7 +150,7 @@ class Follow:
 
     def busy(self):
         e = self.e
-        return e.here.active() or e.explore.active() or e.workflows.active() or e.drive.active() or e.station.active() or \
+        return e.here.active() or e.explore.active() or e.trials.active() or e.workflows.active() or e.drive.active() or e.station.pending() or \
             bool(e.db.rows("SELECT id FROM missions WHERE status IN ('ready','running') LIMIT 1"))
 
     def observe(self, old, new):
@@ -196,11 +196,12 @@ class Follow:
             if self.pending and (e.state or {}).get("status") in ("idle", "docked"): await self.retry_restore()
             return
         st = e.state or {}; status = st.get("status"); now = time.time()
-        if e.here.active() or e.explore.active() or e.workflows.active() or e.drive.active():
+        if e.here.active() or e.explore.active() or e.trials.active() or e.workflows.active() or e.drive.active():
             await self.restore(); return self.stop("Роботом занялись другой задачей — доуборка отменена.")
         run = s.get("run")
         if run:
             if status in ("cleaning", "servicing"): run["seen"] = run.get("seen") or now; return
+            if self.e.ran_at > run["at"]: run["seen"] = run.get("seen") or now
             if not run.get("seen"):
                 if now - run["at"] > self.GRACE:
                     await self.restore(); return self.stop("Робот не начал доуборку за 3 минуты — отменено.")
@@ -211,11 +212,11 @@ class Follow:
             await self.restore()
             s["i"] += 1
         if s.get("queue"):
-            if status not in ("idle", "docked") or e.station.active(): return
+            if status not in ("idle", "docked") or e.station.pending(): return
             return await self.dispatch_gap()
         if s["i"] >= len(s["steps"]):
             self.say("Доуборка закончена."); s["status"] = "done"; self.last = s; self.state = None; return
-        if status != "docked" or st.get("station") not in (None, "idle") or e.station.active():
+        if status != "docked" or e.station.occupied():
             if now - s.get("at", now) > self.WAIT and status != "docked":
                 return self.stop("Робот не вернулся на станцию — доуборка отменена.")
             return
@@ -380,7 +381,7 @@ async def put(body: Put, req: Request):
         save(e.db, body.settings)
         results = []
         await e.refresh(force=True)
-        if body.apply and (e.state or {}).get("status") in ("idle", "docked") and not e.here.active() and not e.explore.active():
+        if body.apply and (e.state or {}).get("status") in ("idle", "docked") and not e.here.active() and not e.explore.active() and not e.trials.active():
             results = await apply_locked(e, body.settings, body.key)
         e.db.event("settings", {"name": "Тонкая настройка", "result": "Края: " + EDGE_LEVELS[body.settings.edges][0].lower() + ", ковры: " +
                                 CARPET_LEVELS[body.settings.carpet][0].lower() + ", охват: " + REACH_LEVELS[body.settings.reach][0].lower()})

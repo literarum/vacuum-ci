@@ -88,8 +88,8 @@ def blockers(e,r,now=None):
     if battery is None or battery<r.min_battery: result.append("Недостаточный или неизвестный заряд")
     if r.action=="start":
         if e.caps.get("start") not in ("declared","verified","simulated"): result.append("Запуск недоступен")
-        if e.drive.active() or e.workflows.active() or (getattr(e,"explore",None) and e.explore.active()): result.append("Активно другое задание")
-        if e.state.get("station") not in (None,"idle") or e.station.active(): result.append("Станция занята или операция не разрешена")
+        if e.drive.active() or e.workflows.active() or (getattr(e,"explore",None) and e.explore.active()) or (getattr(e,"trials",None) and e.trials.active()): result.append("Активно другое задание")
+        if e.station.occupied(): result.append("Станция занята или операция не разрешена")
         if time.monotonic()<e.pending_start_until: result.append("Ожидается предыдущий запуск")
         if quiet.active(e.db,now): result.append("Тихие часы — автоматический запуск отложен до их окончания")
         unfinished=e.db.rows("SELECT spec FROM missions WHERE status='blocked' OR (status='ready' AND step>0) ORDER BY updated_at DESC LIMIT 1")
@@ -207,7 +207,7 @@ async def advice(req:Request):
         if s.get("battery") is not None and s["battery"]<30: items.append({"title":"Низкий заряд","detail":"Проверьте возможность возвращения на станцию.","page":"dock"})
         if s.get("status")=="error": items.append({"title":"Ошибка робота","detail":"Проверьте устройство и журнал диагностики.","page":"diagnostics"})
         if s.get("status") in ("idle","docked"): items.append({"title":"Выберите задачу","detail":"Можно подготовить миссию или выбрать комнаты.","page":"missions"})
-    if e.station.active():items.append({"title":"Проверьте станцию","detail":"Операция обслуживания ещё не разрешена.","page":"dock"})
+    if e.station.pending():items.append({"title":"Проверьте станцию","detail":"Операция обслуживания ещё не разрешена.","page":"dock"})
     if any(t["overdue"] for t in e.station.tasks()):items.append({"title":"Обслуживание станции","detail":"Наступил срок ручной проверки. Откройте список ухода.","page":"dock"})
     if not e.db.rows("SELECT 1 FROM map_plans LIMIT 1"): items.append({"title":"Создайте план","detail":"Снимок карты и калибровка откроют пространственные измерения.","page":"mapstudio"})
     return {"items":items}

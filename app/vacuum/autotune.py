@@ -113,6 +113,7 @@ async def apply(e, settings, key, memory, owner=None):
         elif kind == "extra" and k in ctl and "extra" in caps:
             d = ctl[k]; v = value_for(d, goal)
             if v is not None:
+                if d.get("value") is None and getattr(e, "firmware", None) and "extra:" + k not in memory: d = {**d, "value": await e.firmware.read_value(k)}
                 if d.get("value") is not None: memory.setdefault("extra:" + k, d["value"])
                 elif "extra:" + k not in memory and LABELS.get(k, k) not in memory.get("_unknown", []):
                     memory.setdefault("_unknown", []).append(LABELS.get(k, k))

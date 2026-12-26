@@ -109,7 +109,7 @@ async function loadWorkflows(){
   const ol=el("ol",undefined,"workflow-preview"), modes=["Пылесос + мытьё","Пылесос","Мытьё","Сначала пылесос"];
   for(const step of w.steps){const names=step.rooms.map(id=>mapData.rooms?.find(r=>r.id===id)?.name||id);ol.append(el("li",(names.length?names.join(", "):"Весь дом")+" · "+modes[step.mode]+" · ×"+step.passes))}
   row.firstChild.append(ol,issue);return row
- }),"Программ пока нет — соберите первую слева.");
+ }),"Программ пока нет — соберите первую в конструкторе.");
  checkSavedWorkflows();
 }
 async function loadWorkflowRuns(){

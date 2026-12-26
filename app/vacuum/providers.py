@@ -1,5 +1,5 @@
 """Provider boundary. No undocumented direct-device calls."""
-import os, time, math, re, hashlib, json, ssl
+import asyncio, os, time, math, re, hashlib, json, ssl
 from datetime import datetime, timezone
 import httpx
 
@@ -391,6 +391,9 @@ class HomeAssistant:
         # v0.54: the end of a cleaning as the robot reports it, and the raw work state (jobs.py).
         self.job_entity=os.getenv("HA_JOB_ENTITY",""); self._job_asked=-1e9; self.job_open=False
         self._bridge=None; self._bridge_at=-1e9; self.work=None; self._work_at=-1e9
+        # v0.57: the robot's own word against a stuck state, its answer to every command, and the record.
+        from .truth import Truth
+        self.truth=Truth(self); self._acts=None; self._acts_at=-1e9; self.answer=None; self.recorder=None
         if self.job_entity and not re.fullmatch(r"event\.[a-z0-9_]+",self.job_entity): raise RuntimeError("Invalid HA_JOB_ENTITY")
         try: self.room_areas=json.loads(os.getenv("HA_ROOM_AREAS","{}"))
         except ValueError: raise RuntimeError("Invalid HA_ROOM_AREAS") from None
@@ -421,9 +424,13 @@ class HomeAssistant:
         except (ValueError,ssl.SSLError): raise RuntimeError("Invalid HA_TLS_CERT") from None
         self.http=httpx.AsyncClient(base_url=os.getenv("HA_URL","http://homeassistant.local:8123"),headers={"Authorization":"Bearer "+os.environ["HA_TOKEN"]},timeout=12,follow_redirects=False,trust_env=False,verify=self.ssl_context or True)
     async def _call(self,method,path,**kw):
+        began=time.monotonic(); status=None; out=None; problem=None
         try:
-            r=await self.http.request(method,path,**kw); r.raise_for_status(); return r.json()
-        except (httpx.HTTPError,ValueError): raise ProviderError("Home Assistant request failed") from None
+            r=await self.http.request(method,path,**kw); status=r.status_code; r.raise_for_status(); out=r.json(); return out
+        except (httpx.HTTPError,ValueError) as exc:
+            problem=type(exc).__name__; raise ProviderError("Home Assistant request failed") from None
+        finally:
+            if self.recorder: self.recorder.http(method,path,kw.get("json"),status,out,problem,time.monotonic()-began)
     async def capabilities(self):
         # HA vacuum feature mask. Do not infer arbitrary station actions.
         d=await self._vacuum_state(cached=True)
@@ -477,7 +484,10 @@ class HomeAssistant:
                 code=str(raw["state"])[:12]; desc=(raw.get("attributes") or {}).get("description")
                 if error in (None,"","no_error"): error=code
                 error_text=str(desc)[:160] if desc else None
-        return {"status":d.get("state","unknown"),"battery":battery,"power":a.get("fan_speed"),"power_options":a.get("fan_speed_list",[]),"station":station,"station_raw":station_raw,"error":error,"error_text":error_text,**(await self._water_mode()),**(await self._job_signals(d.get("state"),station)),"observed_at":stamp()}
+        shown=d.get("state","unknown"); status,source=await self.truth.check(shown)
+        if source and shown=="error" and str(error or "0").split()[0].strip("0") not in ("","no_error"): status,source=shown,None      # a named fault stands until it is gone
+        if source and self.recorder: self.recorder.differs(shown,status,source)
+        return {"status":status,**({"ha_status":shown,"status_source":source} if source else {}),"battery":battery,"power":a.get("fan_speed"),"power_options":a.get("fan_speed_list",[]),"station":station,"station_raw":station_raw,"error":error,"error_text":error_text,**(await self._water_mode()),**(await self._job_signals(status,station)),"observed_at":stamp()}
     async def bridge(self):
         """Vacuum's own component inside its Home Assistant (ha_bridge): the robot's answers."""
         now=time.monotonic()
@@ -491,10 +501,34 @@ class HomeAssistant:
         """One command and the robot's own answer {code, msg, data}; None without the bridge. The
         command is sent exactly once: a lost answer is not a reason to repeat it."""
         if not await self.bridge(): return None
+        if not command.startswith("get"): self.truth.command()
         r=await self._call("POST","/api/services/vacuum_bridge/ask?return_response",json={"entity_id":self.entity,"command":command,"params":params or {}})
         r=(r or {}).get("service_response") if isinstance(r,dict) else None
         if not isinstance(r,dict): return {"code":None,"msg":"no answer","data":None}
         return {"code":r.get("code") if type(r.get("code")) is int else None,"msg":str(r.get("msg") or "")[:120],"data":r.get("data")}
+    async def acts(self):
+        """Is the bridge new enough for vacuum_bridge.act (v0.57)? An older one stays loaded until
+        Home Assistant restarts; then the ordinary Home Assistant services are used as before."""
+        if not await self.bridge(): return False
+        now=time.monotonic()
+        if self._acts is None or (not self._acts and now-self._acts_at>300):
+            self._acts_at=now
+            try: rows=await self._call("GET","/api/services")
+            except ProviderError: rows=None
+            self._acts=any(isinstance(d,dict) and d.get("domain")=="vacuum_bridge" and "act" in (d.get("services") or {}) for d in rows) if isinstance(rows,list) else False
+        return self._acts
+    async def act(self,action):
+        """start / pause / resume / stop / dock / locate and the robot's own answer; None when the
+        bridge cannot say. Sent exactly once."""
+        if not await self.acts(): return None
+        self.truth.command()
+        r=await self._call("POST","/api/services/vacuum_bridge/act?return_response",json={"entity_id":self.entity,"action":action})
+        r=(r or {}).get("service_response") if isinstance(r,dict) else None
+        if not isinstance(r,dict): return {"code":None,"msg":"no answer","command":None}
+        code=r.get("code")
+        try: code=int(code)
+        except (TypeError,ValueError): code=None
+        return {"code":code,"msg":str(r.get("msg") or "")[:120],"command":r.get("command")}
     async def clean_logs(self):
         if not await self.bridge(): return None
         r=await self._call("POST","/api/services/vacuum_bridge/logs?return_response",json={"entity_id":self.entity})
@@ -502,6 +536,7 @@ class HomeAssistant:
         return rows if isinstance(rows,list) else None
     def push(self,command,data):
         """A message the robot sent by itself (ha_events.py): the raw work state, at once."""
+        if self.recorder: self.recorder.push(command,data)
         if command=="onWorkState" and isinstance(data,dict): self._set_work(data)
     def _set_work(self,d):
         robot=(d.get("robotState") or {}).get("state") if isinstance(d.get("robotState"),dict) else None
@@ -543,8 +578,22 @@ class HomeAssistant:
                 d=await self.controls.get(key)
                 if d.get("status")=="declared": return d
             except ProviderError: pass
-        if key in DIRECT and await self.controls.ecovacs(): return direct_descriptor(key,self.controls.sent.get(key))
+        if key in DIRECT and await self.controls.ecovacs():
+            real=await self._from_robot(key)
+            if real is not None: return {**direct_descriptor(key,real),"status":"declared"}
+            return direct_descriptor(key,self.controls.sent.get(key))
         return None
+    async def _from_robot(self,key):
+        """v0.57: the value the robot itself reports for a setting without an entity (work mode, water).
+        Asked once in five minutes and right after a change; without the bridge only «last sent» is known."""
+        fw=self.controls.firmware; now=time.monotonic(); real=getattr(self,"_real",None)
+        if real is None: real=self._real={}
+        if fw is None or not await self.bridge(): return None
+        value,at=real.get(key,(None,-1e9))
+        if now-at<300 and (value is None or self.controls.sent.get(key)==value): return value if value is not None and self.controls.sent.get(key)==value else None
+        try: value=await asyncio.wait_for(fw.read_value(key),6)
+        except (ProviderError,asyncio.TimeoutError): value=None
+        real[key]=(value,now); return value
     async def _water_mode(self):
         now=time.monotonic()
         # Only mapped entities can report a value. A direct ECOVACS write
@@ -670,7 +719,8 @@ class HomeAssistant:
                     m,_,r=g["id"].rpartition("_"); by_map.setdefault(m,{})[r]=g["name"][:60]
             maps=[m for m,rs in by_map.items() if set(ids)<=set(rs)]
             if len(maps)==1: names=by_map[maps[0]]
-        rooms=[{"id":k,"name":names.get(k) or v or "Комната "+k,"cleanable":True} for k,v in sorted(ids.items(),key=lambda kv:int(kv[0]))]
+        named=room_names([(k,names.get(k,v)) for k,v in sorted(ids.items(),key=lambda kv:int(kv[0]))])
+        rooms=[{"id":k,"name":n,"cleanable":True} for k,n in named]
         self._rooms=rooms; self._rooms_at=time.monotonic(); return rooms
     async def map_image(self):
         if not self.map_entity or not re.fullmatch(r"image\.[a-z0-9_]+",self.map_entity): raise ProviderError("No image entity configured")
@@ -681,13 +731,22 @@ class HomeAssistant:
         if ct not in ("image/svg+xml","image/png","image/jpeg","image/webp") or len(r.content)>5_000_000: raise ProviderError("Invalid map image")
         return r.content,ct
     async def execute(self,action,args):
+        self.answer=None
         if action in ("empty","wash","dry") and action not in self.controls.mapping and await self.controls.ecovacs():
             # v0.48: Home Assistant made no station buttons: an older deebot-client, or the T20 OMNI
             # profile that describes the T30C before Vacuum's patch (ecovacs_t30c_patch.py). The command
             # the DEEBOT T30C profile itself uses (deebot-client 18.7 hardware/ulzked.py →
             # commands/json/station_action.py): stationAction {act: 1, type: EMPTY_DUSTBIN 1 /
             # WASH_MOP 4 / DRY_MOP 2}.
-            await self.raw("stationAction",{"act":1,"type":{"empty":1,"wash":4,"dry":2}[action]}); return {"accepted":True}
+            order={"act":1,"type":{"empty":1,"wash":4,"dry":2}[action]}
+            answer=await self.ask("stationAction",order)            # v0.57: with the bridge the station's refusal is heard
+            if answer is None: await self.raw("stationAction",order); return {"accepted":True}
+            self.answer={**answer,"command":"stationAction"}; self.answer.pop("data",None)
+            if answer["code"] not in (0,None):
+                from .controls import ControlRejected
+                from .protocol import explain
+                raise ControlRejected(explain(answer["code"],"stationAction",answer.get("msg")))
+            return {"accepted":True}
         if action in ("empty","wash","dry"):
             await self.controls.execute(action,None); return {"accepted":True}
         if action=="water":
@@ -741,7 +800,8 @@ class HomeAssistant:
         if action=="dock" and (self.job_open or (self._cached_state or {}).get("state") in ("cleaning","paused")) and await self.controls.ecovacs():
             # v0.54: going home ends the cleaning. «charge» alone only parks it on some DEEBOTs and
             # the next start is refused (homebridge-ecovacs PR #330), so the task is stopped first.
-            try: await self._call("POST","/api/services/vacuum/stop",json={"entity_id":self.entity})
+            try:
+                if not await self.act("stop"): await self._call("POST","/api/services/vacuum/stop",json={"entity_id":self.entity})
             except ProviderError: pass
         services={"start":"start","resume":"start","pause":"pause","stop":"stop","dock":"return_to_base","locate":"locate","power":"set_fan_speed","spot":"clean_spot","cancel_dock":"stop"}
         if action not in services or action not in await self.capabilities(): raise ProviderError("Unsupported HA action")
@@ -751,6 +811,17 @@ class HomeAssistant:
             opts=(await self.read()).get("power_options",[])
             if args["value"] not in opts: raise ProviderError("Select a supported fan speed")
             data["fan_speed"]=args["value"]
+        if action in ("start","resume","pause","stop","dock","cancel_dock","locate"):
+            # v0.57: the robot's own answer, not Home Assistant's «done».
+            answer=await self.act("stop" if action=="cancel_dock" else action)
+            if answer:
+                from .controls import ControlRejected
+                self.answer=answer; code=answer["code"]
+                if code not in (0,None) and not (action=="dock" and code==30007):
+                    from .protocol import explain
+                    raise ControlRejected(explain(code,answer.get("command") or action,answer.get("msg")))
+                return {"accepted":True,"answer":answer}
+        self.truth.command()
         await self._call("POST","/api/services/vacuum/"+services[action],json=data)
         return {"accepted":True}
     async def clean(self,kind,rooms=(),zones=(),count=None,matrix=()):
@@ -771,7 +842,7 @@ class HomeAssistant:
             params=protocol.payload(kind,form,rooms=rooms,zones=zones,count=count or 1,matrix=matrix)
             if params is None: continue
             answer=await fw.ask("clean_V2",params) if readable else await self.raw("clean_V2",params) and None
-            code=(answer or {}).get("code")
+            code=(answer or {}).get("code"); self.answer=answer and {"code":code,"msg":answer.get("msg"),"command":"clean_V2","form":form}
             if code in protocol.REFUSED_FORM:
                 refused=code; fw.learn(kind,form,False); continue
             if code not in (0,None): raise ControlRejected(protocol.explain(code))
@@ -828,6 +899,32 @@ class HomeAssistant:
         r=await self._call("POST","/api/services/ecovacs/raw_get_positions?return_response",json={"entity_id":self.entity})
         return parse_pose(r)
     async def close(self): await self.http.aclose()
+
+ROOM_WORDS={"kitchen":"Кухня","living room":"Гостиная","livingroom":"Гостиная","bedroom":"Спальня","master bedroom":"Главная спальня","dining room":"Столовая",
+    "diningroom":"Столовая","bathroom":"Ванная","toilet":"Туалет","corridor":"Коридор","hallway":"Коридор","hall":"Холл","study":"Кабинет","study room":"Кабинет","office":"Кабинет",
+    "balcony":"Балкон","kids room":"Детская","children's room":"Детская","nursery":"Детская","laundry":"Прачечная","laundry room":"Прачечная","storage":"Кладовая","storage room":"Кладовая",
+    "closet":"Гардеробная","cloakroom":"Гардеробная","gym":"Спортзал","garage":"Гараж","guest room":"Гостевая","lounge":"Гостиная","entrance":"Прихожая","default":""}
+def room_word(name):
+    """The kinds of room the integration names in English; a name the person gave stays as it is."""
+    m=re.fullmatch(r"([A-Za-z][A-Za-z' _]*?)[ _]?(\d{0,2})",name)
+    word=ROOM_WORDS.get(m[1].replace("_"," ").lower()) if m else None
+    return name if word is None else " ".join(x for x in (word,m[2]) if x)
+
+def room_names(rows):
+    """Names a person can read. A T30C whose rooms were never named reports «», « 2», « 3» (the kind of
+    room is empty and only the number is left): they become «Комната 1», «Комната 2», «Комната 3».
+    Two rooms never share a name."""
+    rows=[(k,room_word(" ".join(str(n or "").split()))) for k,n in rows]
+    taken={n for _,n in rows if n and not n.isdigit()}|{"Комната "+n for _,n in rows if n.isdigit()}
+    out=[]; used=set(); free=1
+    for k,n in rows:
+        if n.isdigit(): n="Комната "+n
+        elif not n:
+            while "Комната "+str(free) in taken: free+=1
+            n="Комната "+str(free); taken.add(n)
+        if n in used: n=n+" (№ "+k+")"
+        used.add(n); out.append((k,n))
+    return out
 
 def parse_pose(data,depth=0):
     """Find deebotPos {x, y, a} anywhere in a getPos answer; raw robot frame (mm), not verified."""

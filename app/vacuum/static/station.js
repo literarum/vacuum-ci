@@ -28,7 +28,7 @@
   if(page!=="dock")return;
   const s=current.state||{};
   binding();
-  setText("station-source",current.provider==="simulator"?"Тестовый симулятор":current.provider==="none"?"Робот не подключён":current.provider==="home_assistant"?"Home Assistant":"Нет подключения");
+  setText("station-source",current.provider==="simulator"?"Тестовый симулятор":current.provider==="none"?"Робот не подключён":current.provider==="home_assistant"?"":"Нет подключения");
   if(!current.online)setText("station","Нет актуальных данных");
   setText("station-dock-status",current.online?"Робот: "+(labels[s.status]||fmt(s.status))+(s.station==null?" · состояние станции неизвестно":""):"Нет актуальной связи");
   if(current.online)setText("station",s.station==="idle"?"Станция свободна":"Станция: "+(labels[s.station]||fmt(s.station)));
@@ -36,7 +36,7 @@
   if(s.battery==null||!current.online)$("station-battery").removeAttribute("value");
   setText("station-battery-text",current.online&&s.battery!=null?Math.round(s.battery)+"%":"Нет актуального значения");
   // Only a reason why a button is off; an available button needs no caption.
-  for(const n of document.querySelectorAll("[data-station-reason]"))n.textContent=blockedReason(n.dataset.stationReason)||"";
+  for(const n of document.querySelectorAll("[data-station-reason]"))n.textContent=current.online&&s.status!=="docked"?"":blockedReason(n.dataset.stationReason)||"";
   $("station-reconcile").hidden=data?.active?.status!=="uncertain";
   $("station-reconcile").disabled=!current.online||s.station!=="idle"||!["idle","docked"].includes(s.status)||loading;
   for(const b of document.querySelectorAll("[data-station-setting]")){

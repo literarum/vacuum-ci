@@ -18,7 +18,7 @@ function update(){
  next=choice?.[0]||null;
  const here=current.here?.active,away=ready&&!selected.size&&state.status!=="docked"&&!!window.here?.away();
  $("next-action-title").textContent=current.provider==="none"?"Подключить робота":here?"Идёт уборка с места":away?"Робот не на станции":ready?(selected.size?"Комнаты выбраны":window.nextScheduled?"Следующая уборка":"Пусть робот убирает сам"):!online?"Проверить подключение":choice?.[1]||"Проверьте состояние";
- $("next-action-detail").textContent=current.provider==="none"?"Два шага прямо здесь: выберите способ подключения и найдите робота в своём аккаунте.":here?(current.here.note||"Vacuum ведёт уборку сам; ход — под картой."):away?"«Начать уборку здесь» — робот уберёт там, где стоит.":ready?(selected.size?"Выбрано комнат: "+selected.size+". Нажмите «Убрать выбранные» под картой.":(window.nextScheduled?"Следующая уборка по расписанию: "+window.nextScheduled.text+" («"+window.nextScheduled.name+"»).":"Задайте дни и время.")):!online?"Управление отключено до получения актуального состояния.":next?(blockedReason(next)||"Действие будет отправлено только после вашего нажатия."):"Используйте доступные команды или дождитесь завершения операции.";
+ $("next-action-detail").textContent=current.provider==="none"?"Два шага прямо здесь: выберите способ подключения и найдите робота в своём аккаунте.":here?(current.here.note||"Vacuum ведёт уборку сам; ход — под картой."):away?"«Начать уборку здесь» — робот уберёт там, где стоит.":ready?(selected.size?"Выбрано комнат: "+selected.size+". Нажмите «Убрать выбранные» под картой.":(window.nextScheduled?"Следующая уборка по расписанию: "+window.nextScheduled.text+" («"+window.nextScheduled.name+"»).":"Задайте дни и время.")):!online?"Управление отключено до получения актуального состояния.":next?(blockedReason(next)||({pause:"Робот остановится и сможет продолжить с этого места.",resume:"Уборка продолжится с места паузы.",cancel_dock:"Робот остановится там, где он сейчас.",stop:"Робот остановится."}[next]||"")):"Используйте доступные команды или дождитесь завершения операции.";
  const notConnected=current.provider==="none";
  // v0.47: with rooms chosen the card's button cleans them — same as the button under the map.
  const picked=ready&&!away&&selected.size>0;
@@ -40,7 +40,7 @@ function update(){
   const b=$("next-action");b.textContent="Проверить подключение";b.disabled=false;
   b.dataset.go="diagnostics";b.dataset.clean="";b.dataset.here="";
  }
- $("control-reason").textContent=current.start_pending&&online?$("start-wait").textContent:current.provider==="none"?"":online?(blockedReason("start")||""): "Команды недоступны до восстановления связи.";
+ $("control-reason").textContent=current.start_pending&&online?$("start-wait").textContent:current.provider==="none"?"":online?(["cleaning","paused","returning","servicing","moving"].includes(state.status)?"":blockedReason("start")||""): "Команды недоступны до восстановления связи.";
  $("rooms-all").disabled=!authenticated||!current.online||!!mapData.stale||!mapData.rooms?.some(r=>r.cleanable!==false);
  $("rooms-none").disabled=!selected.size;
 }

@@ -36,7 +36,7 @@
    li.append(el("small",bits.join(" · ")),el("p",p.how,"muted"));
    const row=el("div",undefined,"actions");
    const f=el("label",undefined,"chassis-limit");const inp=el("input");inp.type="number";inp.min="0";inp.max="500";inp.step="1";inp.value=p.limit_km||0;inp.id="care-"+id;
-   f.append(el("span","Напомнить через, км"),inp);
+   f.append(el("span","Напомнить через, км (0 — не напоминать)"),inp);
    inp.addEventListener("change",saveCare);
    const b=el("button","Обслужил");b.type="button";b.addEventListener("click",()=>done(id));
    row.append(f,b);li.append(row);ul.append(li)}

@@ -66,7 +66,19 @@ async def switch_on(p, ent, connector=DirectConnect):
     try: res = await ws_commands(p, [{"type": "config/entity_registry/update", "entity_id": ent, "disabled_by": None}], connector=connector)
     except Exception as exc:
         log.warning("entity not enabled: %s", type(exc).__name__); return False
-    return bool(res) and res[0] is not None
+    done = bool(res) and res[0] is not None
+    if done: p.reload_until = time.monotonic() + RELOAD
+    return done
+
+
+RELOAD = 90      # Home Assistant reloads the whole integration ~30 s after an entity is switched on
+
+
+def calm(e):
+    """Nothing is running that this reload would cut off (v0.57: on 25.12.2026 it dropped the
+    connection for four seconds in the middle of an exploration, and Vacuum said «робот не отвечает»)."""
+    if (e.state or {}).get("status") not in ("idle", "docked"): return False
+    return not any(x is not None and x.active() for x in (getattr(e, n, None) for n in ("explore", "here", "trials", "workflows", "drive", "station")))
 
 
 def pick(entries, robot):
@@ -131,7 +143,7 @@ async def ensure(e, connector=DirectConnect, now=None):
         e.db.event("setup", {"result": "Датчик ошибок робота " + ent + " выключен вручную в Home Assistant: Vacuum его не включает. Без него оповещения о неполадках робота не приходят."})
         return "user_disabled"
     if entry.get("disabled_by"):
-        if (e.state or {}).get("status") not in ("idle", "docked"):
+        if not calm(e):
             return "waiting_idle"         # Home Assistant reloads the integration: never mid-clean
         if not await switch_on(p, ent, connector):
             e.errors_channel = {"status": "not_allowed", "entity": ent, "at": now}

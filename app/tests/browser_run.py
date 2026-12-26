@@ -10,7 +10,8 @@ from pathlib import Path
 from contextlib import contextmanager
 
 ROOT=Path(__file__).resolve().parent.parent
-# script → (provider, fake Home Assistant: False | True (on the network) | "built-in")
+# script → (provider, fake Home Assistant: False | True (on the network) | "built-in" |
+# "robot": a whole emulated home, tests/emulator.py)
 SCRIPTS={"browser_v054_check.py":("simulator",False),"browser_release_check.py":("simulator",False),"browser_stop_check.py":("simulator",False),"browser_program_check.py":("simulator",False),"browser_modes_check.py":("simulator",False),"browser_feedback_check.py":("simulator",False),"browser_notify_check.py":("simulator",False),"browser_voice_check.py":("simulator",False),"browser_resources_check.py":("simulator",False),"browser_check.py":("simulator",False),"browser_v019_check.py":("simulator",False),"browser_v020_check.py":("simulator",False),"browser_a11y_check.py":("simulator",False),
          "browser_none_check.py":("",False),"browser_setup_check.py":("",True),
          "browser_account_check.py":("","built-in"),"browser_devices_check.py":("simulator",False),
@@ -27,7 +28,8 @@ SCRIPTS={"browser_v054_check.py":("simulator",False),"browser_release_check.py":
          "browser_v050_check.py":("simulator",False),
          "browser_v052_check.py":("simulator",False),
          "browser_v053_check.py":("simulator",False),
-         "browser_v056_check.py":("simulator",False)}
+         "browser_v056_check.py":("simulator",False),
+         "browser_v057_check.py":("home_assistant","robot")}
 
 def free_port():
     with socket.socket() as s: s.bind(("127.0.0.1",0)); return s.getsockname()[1]
@@ -100,6 +102,11 @@ def run(script,out):
                 # Vacuum's own Home Assistant, played by tests/fake_hass/bin/hass (no download).
                 env["VACUUM_HA_CANDIDATES"]=f"http://127.0.0.1:{free_port()}"
                 env["FAKE_HA_START_DELAY"]="6"
+            elif needs_ha=="robot":
+                sys.path[:0]=[str(ROOT),str(ROOT/"tests")]; from emulator import Home
+                ha_port=free_port()
+                start_server([sys.executable,str(ROOT/"tests/emulator.py"),str(ha_port),"20"],procs,cwd=ROOT,env={**env,"PYTHONPATH":str(ROOT)},stdout=logs,stderr=subprocess.STDOUT)
+                wait_port(ha_port,procs[0]); env.update({**Home.ENV,"HA_URL":f"http://127.0.0.1:{ha_port}","VACUUM_LOCAL_HA":"0","VACUUM_TOKEN":"browser-test-password"})
             elif needs_ha:
                 ha_port=free_port()
                 start_server([sys.executable,str(ROOT/"tests/fake_ha.py"),str(ha_port)],procs,cwd=ROOT,stdout=logs,stderr=subprocess.STDOUT)

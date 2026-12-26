@@ -67,6 +67,7 @@ MAX_SIDE_MM = 3600
 MIN_BATTERY = 40             # to start
 RUN_BATTERY = 30             # to send the next visit; below it the robot charges first
 RESUME_BATTERY = 80
+BUSY_LIMIT = 900       # v0.57: a session that could not go on waited for six hours before
 START_GRACE = 180
 VISIT_LIMIT = 3600           # one visit longer than this is stopped
 HOME_WAIT = 900
@@ -506,10 +507,11 @@ class Explore:
         if e.drive.active(): return "роботом управляют с пульта"
         if e.here.active(): return "идёт уборка с места"
         if e.workflows.active(): return "выполняется программа уборки"
-        if e.station.active(): return "станция ещё выполняет операцию"
+        if e.trials.active(): return "идёт полная проверка робота"
+        if e.station.occupied(): return "станция ещё выполняет операцию"
         if e.follow.state: return "идёт проход после уборки"
         if e.db.rows("SELECT id FROM missions WHERE status IN ('ready','running') LIMIT 1"): return "идёт миссия"
-        if st.get("status") not in ("idle", "docked") or st.get("station") not in (None, "idle"): return "робот или станция заняты"
+        if st.get("status") not in ("idle", "docked"): return e.busy_reason().split(": ", 1)[-1].rstrip(".")
         return None
 
     async def start_locked(self, body):
@@ -621,7 +623,11 @@ class Explore:
             return await self.wrap(s, "Разведка идёт больше 6 часов — заканчиваю.")
         t = self._next(s, st)
         if not t: return await self.wrap(s, None)
-        if status not in ("idle", "docked") or st.get("station") not in (None, "idle"): return s
+        if status not in ("idle", "docked") or self.e.station.occupied():
+            since = s.setdefault("busy_since", now)
+            if now - since > BUSY_LIMIT: return await self.end(s, "failed", "Робот больше 15 минут не освобождается: " + self.e.busy_reason().split(": ", 1)[-1] + " Разведка остановлена, настройки возвращены.")
+            return s
+        s.pop("busy_since", None)
         if time.monotonic() < getattr(self.e, "pending_start_until", 0): return s     # the last start is still being confirmed
         battery = st.get("battery") or 0
         if battery < RUN_BATTERY:

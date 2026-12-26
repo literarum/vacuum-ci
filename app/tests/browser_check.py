@@ -367,10 +367,16 @@ with sync_playwright() as pw:
     # wait for it, or a reload can outrun it (an occasional failure here before v0.33).
     saved="(want)=>Object.entries(JSON.parse(localStorage.getItem('vacuum-folds')||'{}')).some(([k,v])=>k.startsWith('mapstudio:')&&v===want)"
     mobile.locator("#ms-pro>summary").click()
-    assert mobile.evaluate("document.getElementById('ms-pro').open")
+    wait_until(mobile,"want=>document.getElementById('ms-pro').open===want",arg=True)     # Firefox opens it a moment later
     wait_until(mobile, saved,arg=True)
     mobile.reload(); mobile.wait_for_selector("#ms-svg .ms-shape")
     assert mobile.evaluate("document.getElementById('ms-pro').open")
+    # The page above still grows right after a reload: click once the summary has stopped moving.
+    where=None
+    for _ in range(60):
+        now=mobile.evaluate("scrollY+document.querySelector('#ms-pro>summary').getBoundingClientRect().top")
+        if now==where: break
+        where=now; mobile.wait_for_timeout(400)
     mobile.locator("#ms-pro>summary").click(); wait_until(mobile, saved,arg=False)
     mobile.reload(); mobile.wait_for_selector("#ms-svg .ms-shape")
     assert not mobile.evaluate("document.getElementById('ms-pro').open")

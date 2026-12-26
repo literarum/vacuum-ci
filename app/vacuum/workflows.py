@@ -13,7 +13,7 @@ import uuid
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from .providers import ProviderError, stamp
-from .station import normalize
+from .station import normalize, busy
 
 class Step(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -104,7 +104,7 @@ class WorkflowManager:
 
     async def restore_locked(self):
         memory = self.pending_restore()
-        if not memory or self.active() or not self.e.online or self.e.state.get("status") not in ("idle", "docked", "returning") or self.e.station.active() or self.e.drive.active(): return
+        if not memory or self.active() or not self.e.online or self.e.state.get("status") not in ("idle", "docked", "returning") or self.e.station.pending() or self.e.drive.active(): return
         self.db.write("DELETE FROM metadata WHERE key='recipe_restore'")
         done, skipped = await autotune.restore(self.e, memory, "wf-restore-" + uuid.uuid4().hex[:12])
         if done or skipped: self.db.event("recipe", {"text": autotune.text(done, skipped, "Прежние настройки возвращены")})
@@ -207,7 +207,7 @@ class WorkflowManager:
             raise HTTPException(404, "Workflow not found")
         spec = WorkflowSpec.model_validate_json(rows[0]["data"])
         await self.e.refresh(force=True)
-        if not self.e.online or self.e.station.active() or self.e.state.get("station") not in (None,"idle") or self.e.state.get("status") not in ("idle", "docked"):
+        if not self.e.online or self.e.station.occupied() or self.e.state.get("status") not in ("idle", "docked"):
             raise HTTPException(409, "Robot not available or idle")
         if (self.e.state.get("battery") or 0) < spec.min_battery:
             raise HTTPException(409, "Battery below workflow minimum")
@@ -286,7 +286,7 @@ class WorkflowManager:
                 elif not rows or rows[0]["status"] in ("uncertain","rejected","reviewed"):
                     self.finish(id,"failed","Station operation not confirmed; inspect before retry")
                 elif rows[0]["status"]=="ended":
-                    if (state.get("status")!="docked" or state.get("station")!="idle") and not recipe:
+                    if (state.get("status")!="docked" or busy(state)) and not recipe:
                         self.finish(id,"failed","Station or robot state changed");return
                     next_step=r["step"]+1
                     self.db.write("UPDATE workflow_runs SET step=?,status='queued',job=NULL,deadline=NULL,updated_at=? WHERE id=?",(next_step,stamp(),id))
@@ -296,7 +296,7 @@ class WorkflowManager:
                 # Followed by the robot's state: started (seen running) → free again.
                 status = state.get("status")
                 if r["job"] == "run:0":
-                    if status in ("cleaning", "servicing"):
+                    if status in ("cleaning", "servicing") or self.e.ran_mono > r["deadline"] - self.START_GRACE:
                         self.db.write("UPDATE workflow_runs SET job='run:1',deadline=?,detail=?,updated_at=? WHERE id=?",
                                       (time.monotonic() + self.RUN_LIMIT, "Шаг " + str(r["step"] + 1) + " из " + str(len(plan["steps"])) + ": робот убирает", stamp(), id))
                     return
@@ -334,7 +334,7 @@ class WorkflowManager:
             try: await self.e.robotside.stop_station()
             except HTTPException: pass
             state = self.e.state
-        if state.get("status") not in ("idle", "docked") or state.get("station") not in (None, "idle"):
+        if state.get("status") not in ("idle", "docked") or (busy(state) if step.get("kind", "clean") == "clean" else state.get("station") not in (None, "idle")):
             if self.tracked() or recipe:
                 self.note(id, "Жду, пока робот и станция освободятся")
             else:
